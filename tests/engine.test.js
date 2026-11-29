@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning,xorDecodeCandidates} from '../engine.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning,xorDecodeCandidates,identifyHash,hashDemoPlan,hashDemoSearch} from '../engine.js';
 for(const a of encodings)test(a+' round trip',async()=>{const s='Hello, Привет 🌍 123!',k=a==='Caesar Cipher'?'7':'test';assert.equal(await transform(a,await transform(a,s,false,k),true,k),s)});
 test('vectors',async()=>{assert.equal(await transform('Base64','foobar'),'Zm9vYmFy');assert.equal(await transform('Base32','foobar'),'MZXW6YTBOI======');assert.equal(await transform('SHA-256','abc'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(await transform('CRC32','123456789'),'cbf43926')});
 test('invalid input',async()=>{await assert.rejects(transform('Hex','xyz',true));await assert.rejects(transform('XOR','abc',false,''));await assert.rejects(transform('Base64','!abc',true))});
@@ -26,3 +26,6 @@ test('all current transforms accept Russian text with Ё',async()=>{const s='С�
 test('standard digit and ASCII rotations preserve Cyrillic',async()=>{assert.equal(await transform('ROT5','Ёж 01234'),'Ёж 56789');assert.equal(await transform('ROT47','Ёж A'),'Ёж p');});
 
 test('same-key Unicode representations can differ without wide ciphertext groups',async()=>{const key='🚀abcd',plain='🚁тест';const cipher=await transform('XOR',plain,false,key,'codepoint');const results=await xorDecodeCandidates(cipher,key);assert.ok(results.some(r=>r.value===plain&&r.format==='codepoint'));});
+
+test('identify possible digest formats, not a unique hash',()=>{assert.deepEqual(identifyHash('a'.repeat(128)),['SHA-512','SHA3-512','HMAC-SHA512']);assert.deepEqual(identifyHash('hello'),[]);});
+test('bounded educational hash enumeration',async()=>{const digest=await transform('SHA-512','cab');const r=await hashDemoSearch('SHA-512',digest,'abc',3);assert.equal(r.word,'cab');assert.equal(r.found,true);assert.equal(r.total,39);assert.equal(hashDemoPlan('abcdef',4).total,1554);await assert.rejects(hashDemoSearch('SHA-512',digest,'abcdefg',4));const absent=await hashDemoSearch('SHA-512',await transform('SHA-512','xyz'),'abc',2);assert.equal(absent.found,false);assert.equal(absent.checked,12);});
