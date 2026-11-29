@@ -189,3 +189,11 @@ export async function hashDemoSearch(algorithm,target,alphabet='abc',maxLength=3
   onProgress({checked,total});
   return {found:false,word:'',checked,total};
 }
+
+
+export function possibleKeyCipher(s){
+  const t=normalizeXorCipher(s);
+  if(!t||identifyHash(t).length)return false;
+  if(/^(?:0x)?[0-9a-f]{1,6}(?:\s*-\s*(?:0x)?[0-9a-f]{1,6})+$/i.test(t))return true;
+  try{resolveXorFormat(t,true,'');return t.length>=8}catch{return false}
+}
