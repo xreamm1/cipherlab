@@ -71,6 +71,8 @@ function resolveXorFormat(s,decode,key='',requested='auto'){
   try{ub64(compact);return 'base64'}catch{}
   throw Error('Unrecognized XOR ciphertext format');
 }
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);return c>>>0});
+function crc32(b){let c=0xffffffff;for(const x of b)c=(c>>>8)^crcTable[(c^x)&255];return ((c^0xffffffff)>>>0).toString(16).padStart(8,'0')}
 async function transform(a,s,decode=false,key='',xorFormat='auto',trace=null){const b=bytes(s);switch(a){
 case 'Base16':case 'Hex':return decode?td.decode(unhex(s)):hex(b);
 case 'Base64':return decode?td.decode(ub64(s)):b64(b);
@@ -124,7 +126,7 @@ case 'XOR':{
   if(format==='hex')return hex(out);
   throw Error('Unknown XOR format');
 }
-case 'CRC32':{let c=-1;for(const x of b){c^=x;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return ((c^-1)>>>0).toString(16).padStart(8,'0')}
+case 'CRC32':return crc32(b);
 case 'HMAC':{if(!key)throw Error('Enter HMAC key');const k=await crypto.subtle.importKey('raw',bytes(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(new Uint8Array(await crypto.subtle.sign('HMAC',k,b)))}
 default:if(hashes.includes(a))return hex(new Uint8Array(await crypto.subtle.digest(a,b)));throw Error('Unknown algorithm: '+a)
 }}
@@ -168,28 +170,54 @@ function hashDemoPlan(alphabet,maxLength){
   let total=0;for(let i=1;i<=maxLength;i++)total+=chars.length**i;
   return {chars,total,maxLength};
 }
+function progressSnapshot(checked,total,started){const seconds=(performance.now()-started)/1000;return {checked,total,percent:total?100*checked/total:0,hashesPerSec:seconds>0?checked/seconds:0};}
 async function hashDemoSearch(algorithm,target,alphabet='abc',maxLength=3,onProgress=()=>{}){
   if(!demoHashes.includes(algorithm))throw Error('Unsupported demo hash');
   const wanted=target.replace(/\s/g,'').toLowerCase();
   if(!/^[0-9a-f]+$/.test(wanted)||wanted.length!==hashLengths[algorithm])throw Error('Invalid target hash length');
-  const {chars,total}=hashDemoPlan(alphabet,maxLength);
-  let checked=0;
-  onProgress({checked,total});
+  const {chars,total}=hashDemoPlan(alphabet,maxLength);let checked=0;const started=performance.now();
+  const report=()=>onProgress(progressSnapshot(checked,total,started));report();
   for(let length=1;length<=maxLength;length++){
-    const limit=chars.length**length;
-    for(let index=0;index<limit;index++){
-      let value=index,word='';
-      for(let place=0;place<length;place++){word=chars[value%chars.length]+word;value=Math.floor(value/chars.length);}
-      const digest=await transform(algorithm,word);
-      checked++;
-      if(digest===wanted){onProgress({checked,total});return {found:true,word,checked,total};}
-      if(checked%32===0)onProgress({checked,total});
+    const indices=new Uint8Array(length);
+    for(let i=0;i<chars.length**length;i++){
+      let word='';for(const index of indices)word+=chars[index];
+      const digest=await transform(algorithm,word);checked++;
+      if(digest===wanted){report();return {found:true,word,checked,total};}
+      if(checked%32===0)report();
+      for(let p=length-1;p>=0;p--){if(++indices[p]<chars.length)break;indices[p]=0;}
     }
   }
-  onProgress({checked,total});
-  return {found:false,word:'',checked,total};
+  report();return {found:false,word:'',checked,total};
 }
-
+async function verifyHmac(message,key,target){
+  if(!key)throw Error('Enter HMAC key');
+  const t=target.replace(/\s/g,'');if(!/^[a-f0-9]{64}$/i.test(t))throw Error('Invalid target hash length');
+  const k=await crypto.subtle.importKey('raw',bytes(key),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  return crypto.subtle.verify('HMAC',k,unhex(t),bytes(message));
+}
+async function bruteForceCipher(input,selection='Auto',onProgress=()=>{}){
+  if(!input.trim()||input.length>4096)throw Error('Invalid classical cipher input');
+  const tasks=[],t=normalizeXorCipher(input);
+  if(selection==='Auto'||selection==='Caesar Cipher')for(let n=1;n<=32;n++)tasks.push({algorithm:'Caesar Cipher',key:String(n)});
+  if(selection==='Auto'||selection==='XOR'){
+    const keys=Array.from('абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ');
+    for(let n=32;n<=126;n++)keys.push(String.fromCharCode(n));
+    let validUtf16=false,validHex=false,validBase64=false;
+    try{utf16Parts(t);validUtf16=true}catch{}
+    try{unhex(t);validHex=true}catch{}
+    try{ub64(t);validBase64=true}catch{}
+    for(const key of keys){if(validUtf16)tasks.push({algorithm:'XOR',key,format:'utf16'});if(validHex)tasks.push({algorithm:'XOR',key,format:'hex'});if(validBase64)tasks.push({algorithm:'XOR',key,format:'base64'});}
+  }
+  const started=performance.now(),total=tasks.length,top=[];let checked=0;
+  const report=()=>onProgress({...progressSnapshot(checked,total,started),unit:'вариантов/с'});report();
+  for(const task of tasks){
+    try{const value=await transform(task.algorithm,input,true,task.key,task.format||'auto');if(value!==input&&!xorTextWarning(value)){
+      const score=xorReadability(value);if(score>0&&!top.some(r=>r.value===value&&r.algorithm===task.algorithm)){top.push({...task,value,score});top.sort((a,b)=>b.score-a.score);if(top.length>10)top.pop();}
+    }}catch{}
+    checked++;if(checked%16===0)report();
+  }
+  report();return top;
+}
 
 function possibleKeyCipher(s){
   const t=normalizeXorCipher(s);
@@ -216,4 +244,4 @@ function traceResult(a,s,out,decode,add){
 }
 const note=log=>self.postMessage({log});
 function describe(a,decode,format){if(a==='XOR')return 'XOR: '+(decode?'чтение шифра и применение ключа':'применение ключа и запись шифра')+'; формат '+(format||'auto')+'.';if(a==='HMAC'||/^(SHA-|CRC)/.test(a))return 'Вычисление цифрового отпечатка; обратного преобразования нет.';if(/^(Base|Hex|Binary|Octal|Decimal|ASCII|UTF-8)/.test(a))return decode?'Проверка формата и преобразование в текст UTF-8.':'Преобразование текста UTF-8 в выбранное представление.';return 'Применение правил алгоритма '+a+'.';}
-self.onmessage=async({data:d})=>{try{let output='',results=[],trace=[],warning='',summary='',keySuggested=false;const add=d.trace?line=>{if(trace.length<220)trace.push(line)}:null;note('Обработка запущена в отдельном потоке браузера.');if(d.mode==='Hash Demo'){note('Учебный перебор: проверка ограниченного набора коротких строк, локально.');const found=await hashDemoSearch(d.algorithm,d.input,d.demoAlphabet,d.demoLength,progress=>self.postMessage({progress}));output=found.word;summary=found.found?'Найдено совпадение: проверено '+found.checked+' из '+found.total+'.':'Совпадений нет: проверено '+found.checked+' из '+found.total+'.';note(summary);if(add){add('Алгоритм: '+d.algorithm);add(summary);if(found.found)add('Хеш найденной строки совпадает с заданным.');}}else if(d.mode==='Auto Detect'){note('Проверка допустимых символов, форматов и читаемости; глубина до 3 уровней.');results=await detect(d.input);note('Найдено вариантов: '+results.length+'. Повторяющиеся результаты исключены.');for(const r of results.slice(0,12))note('Вариант: '+r.chain.join(' → ')+'; читаемость '+r.score+'/100 (не вероятность).');output=results[0]?.value??'';const possible=identifyHash(d.input);if(possible.length){const message='Строка похожа на хеш: '+possible.join(', ')+'. Длина не подтверждает алгоритм; это может быть обычный HEX. Хеш нельзя декодировать обратно.';note(message);if(!results.length){output=message;summary='Обнаружен возможный хеш.';}}else if(!results.length&&possibleKeyCipher(d.input)){keySuggested=true;summary='Не найден открытый текст. Возможно, нужен ключ.';note(summary);}}else if(d.mode==='Pipeline'){let s=d.input;const steps=d.steps.split(/\n/).map(x=>x.trim()).filter(Boolean);if(d.reverse)steps.reverse();for(let i=0;i<steps.length;i++){const a=steps[i];note('Этап '+(i+1)+' из '+steps.length+': '+a+'. '+describe(a,d.reverse));const before=s;s=await transform(a,s,d.reverse,d.key,'auto',add);if(add)traceResult(a,before,s,d.reverse,add);note('Этап завершён: '+bytes(s).length+' байт.');results.push({chain:[a],value:s})}output=s}else{if(d.algorithm==='XOR'&&d.mode==='Decode'&&normalizeXorCipher(d.input)!==d.input)note('Исправлены типографские дефисы, невидимые символы или пробелы при копировании.');const candidates=d.algorithm==='XOR'&&d.mode==='Decode'?await xorDecodeCandidates(d.input,d.key,d.xorFormat):null;const format=candidates?candidates[0].format:d.algorithm==='XOR'?resolveXorFormat(d.input,d.mode==='Decode',d.key,d.xorFormat):d.xorFormat;if(d.algorithm==='XOR'){self.postMessage({xorResolved:format});note('Формат XOR: '+format+(d.xorFormat==='auto'?' (автоматический выбор; возможна неоднозначность)':' (вручную)'));}note(describe(d.algorithm,d.mode==='Decode',format));output=candidates&&!add?candidates[0].value:await transform(d.algorithm,d.input,d.mode==='Decode',d.key,format,add);if(candidates?.length>1){note('Проверены два представления Unicode с тем же ключом. Оценка читаемости не подтверждает правильность ключа.');results=candidates.map(c=>({chain:[c.format==='utf16'?'UTF-16':'Unicode code points'],value:c.value,score:c.score}));}if(add)traceResult(d.algorithm,d.input,output,d.mode==='Decode',add);if(d.algorithm==='XOR'&&d.mode==='Decode'){warning=xorTextWarning(output)||(candidates&&candidates[0].score<55?'Результат выглядит нечитаемым. Проверьте точный ключ и исходный алгоритм.':'');if(warning)note('Предупреждение: '+warning);else note('XOR не проверяет подлинность ключа. Читаемый результат не гарантирует правильность.');}note('Преобразование завершено.')}if(add&&d.mode==='Auto Detect')for(const r of results.slice(0,12)){add(r.chain.join(' → '));r.stages.forEach((v,i)=>add('Этап '+(i+1)+': '+JSON.stringify(v.slice(0,300))))}self.postMessage({output,results,trace,warning,summary,keySuggested})}catch(e){self.postMessage({error:e.message})}};
+self.onmessage=async({data:d})=>{try{let output='',results=[],trace=[],warning='',summary='',keySuggested=false;const add=d.trace?line=>{if(trace.length<220)trace.push(line)}:null;note('Обработка запущена в отдельном потоке браузера.');if(d.mode==='Cipher Demo'){note('Перебор классических шифров: сдвиги Цезаря и односимвольный XOR.');const candidates=await bruteForceCipher(d.input,d.algorithm,progress=>self.postMessage({progress}));results=candidates.map(c=>({...c,chain:[c.algorithm+(c.format?' / '+c.format:'')]}));output=results[0]?.value??'';summary='Найдено вариантов: '+results.length+'. Читаемость не подтверждает правильность ключа.';}else if(d.mode==='Hash Demo'&&d.algorithm==='HMAC'){const match=await verifyHmac(d.hmacMessage,d.key,d.input);output=match?'HMAC совпадает':'HMAC не совпадает';summary='Проверка известного ключа завершена.';note(summary);}else if(d.mode==='Hash Demo'){note('Учебный перебор: проверка ограниченного набора коротких строк, локально.');const found=await hashDemoSearch(d.algorithm,d.input,d.demoAlphabet,d.demoLength,progress=>self.postMessage({progress}));output=found.word;summary=found.found?'Найдено совпадение: проверено '+found.checked+' из '+found.total+'.':'Совпадений нет: проверено '+found.checked+' из '+found.total+'.';note(summary);if(add){add('Алгоритм: '+d.algorithm);add(summary);if(found.found)add('Хеш найденной строки совпадает с заданным.');}if(found.found)results=[{chain:[d.algorithm],value:found.word}];}else if(d.mode==='Auto Detect'){note('Проверка допустимых символов, форматов и читаемости; глубина до 3 уровней.');results=await detect(d.input);note('Найдено вариантов: '+results.length+'. Повторяющиеся результаты исключены.');for(const r of results.slice(0,12))note('Вариант: '+r.chain.join(' → ')+'; читаемость '+r.score+'/100 (не вероятность).');output=results[0]?.value??'';const possible=identifyHash(d.input);if(possible.length){const message='Строка похожа на хеш: '+possible.join(', ')+'. Длина не подтверждает алгоритм; это может быть обычный HEX. Хеш нельзя декодировать обратно.';note(message);if(!results.length){output=message;summary='Обнаружен возможный хеш.';}}else if(!results.length&&possibleKeyCipher(d.input)){keySuggested=true;summary='Не найден открытый текст. Возможно, нужен ключ.';note(summary);}}else if(d.mode==='Pipeline'){let s=d.input;const steps=d.steps.split(/\n/).map(x=>x.trim()).filter(Boolean);if(d.reverse)steps.reverse();for(let i=0;i<steps.length;i++){const a=steps[i];note('Этап '+(i+1)+' из '+steps.length+': '+a+'. '+describe(a,d.reverse));const before=s;s=await transform(a,s,d.reverse,d.key,'auto',add);if(add)traceResult(a,before,s,d.reverse,add);note('Этап завершён: '+bytes(s).length+' байт.');results.push({chain:[a],value:s})}output=s}else{if(d.algorithm==='XOR'&&d.mode==='Decode'&&normalizeXorCipher(d.input)!==d.input)note('Исправлены типографские дефисы, невидимые символы или пробелы при копировании.');const candidates=d.algorithm==='XOR'&&d.mode==='Decode'?await xorDecodeCandidates(d.input,d.key,d.xorFormat):null;const format=candidates?candidates[0].format:d.algorithm==='XOR'?resolveXorFormat(d.input,d.mode==='Decode',d.key,d.xorFormat):d.xorFormat;if(d.algorithm==='XOR'){self.postMessage({xorResolved:format});note('Формат XOR: '+format+(d.xorFormat==='auto'?' (автоматический выбор; возможна неоднозначность)':' (вручную)'));}note(describe(d.algorithm,d.mode==='Decode',format));output=candidates&&!add?candidates[0].value:await transform(d.algorithm,d.input,d.mode==='Decode',d.key,format,add);if(candidates?.length>1){note('Проверены два представления Unicode с тем же ключом. Оценка читаемости не подтверждает правильность ключа.');results=candidates.map(c=>({chain:[c.format==='utf16'?'UTF-16':'Unicode code points'],value:c.value,score:c.score}));}if(add)traceResult(d.algorithm,d.input,output,d.mode==='Decode',add);if(d.algorithm==='XOR'&&d.mode==='Decode'){warning=xorTextWarning(output)||(candidates&&candidates[0].score<55?'Результат выглядит нечитаемым. Проверьте точный ключ и исходный алгоритм.':'');if(warning)note('Предупреждение: '+warning);else note('XOR не проверяет подлинность ключа. Читаемый результат не гарантирует правильность.');}note('Преобразование завершено.')}if(add&&d.mode==='Auto Detect')for(const r of results.slice(0,12)){add(r.chain.join(' → '));r.stages.forEach((v,i)=>add('Этап '+(i+1)+': '+JSON.stringify(v.slice(0,300))))}self.postMessage({output,results,trace,warning,summary,keySuggested})}catch(e){self.postMessage({error:e.message})}};
