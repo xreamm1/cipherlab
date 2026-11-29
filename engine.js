@@ -10,7 +10,18 @@ function dec32(s,a){let v=0,n=0,o=[];s=s.toUpperCase();for(const c of s.replace(
 export const encodings=['Hex','Base16','Base32','Base32 Hex','Base64','Base64 URL','Binary','Octal','Decimal','ASCII','UTF-8','Unicode Escape','URL Encoding','JSON Escape','Reverse Text','ROT5','ROT13','ROT18','ROT47','Atbash','Caesar Cipher','XOR'];
 export const hashes=['SHA-1','SHA-256','SHA-384','SHA-512','CRC32','HMAC'];
 function rot(s,n){return s.replace(/[a-z]/gi,c=>{const b=c<='Z'?65:97;return String.fromCharCode(b+((c.charCodeAt(0)-b+n)%26+26)%26)})}
-export async function transform(a,s,decode=false,key='',xorFormat='auto'){const b=bytes(s);switch(a){
+function xorUnit(x,k,i,trace,utf16,decode){
+  const y=x^k;
+  if(trace&&i<200){
+    const hx=n=>'0x'+n.toString(16);
+    const char=n=>n===32?'пробел':n>=0xd800&&n<=0xdfff?'часть символа UTF-16':JSON.stringify(String.fromCharCode(n));
+    const keyLabel=utf16?' ('+char(k)+')':k>=32&&k<=126?' ('+char(k)+')':'';
+    const shown=utf16?' ('+char(decode?y:x)+')':y>=32&&y<=126?' ('+char(y)+')':'';
+    trace((i+1)+'. '+hx(x)+' XOR '+hx(k)+keyLabel+' = '+hx(y)+shown);
+  }
+  return y;
+}
+export async function transform(a,s,decode=false,key='',xorFormat='auto',trace=null){const b=bytes(s);switch(a){
 case 'Base16':case 'Hex':return decode?td.decode(unhex(s)):hex(b);
 case 'Base64':return decode?td.decode(ub64(s)):b64(b);
 case 'Base64 URL':if(!decode)return b64(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');if(!/^[\w-]*$/.test(s))throw Error('Invalid Base64 URL');return td.decode(ub64(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')));
@@ -36,9 +47,9 @@ case 'XOR':{
     if(decode){
       if(!s.trim())return '';
       if(!/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})*$/i.test(s.trim()))throw Error('Expected UTF-16 hex units separated by hyphens');
-      return s.trim().split(/\s*-\s*/).map((x,i)=>String.fromCharCode(parseInt(x,16)^key.charCodeAt(i%key.length))).join('');
+      return s.trim().split(/\s*-\s*/).map((x,i)=>String.fromCharCode(xorUnit(parseInt(x,16),key.charCodeAt(i%key.length),i,trace,true,true))).join('');
     }
-    const out=[];for(let i=0;i<s.length;i++)out.push((s.charCodeAt(i)^key.charCodeAt(i%key.length)).toString(16));
+    const out=[];for(let i=0;i<s.length;i++)out.push(xorUnit(s.charCodeAt(i),key.charCodeAt(i%key.length),i,trace,true,false).toString(16));
     return out.join('-');
   }
   const k=key.startsWith('hex:')?unhex(key.slice(4)):bytes(key);
@@ -49,9 +60,9 @@ case 'XOR':{
     else if(format==='base64')v=ub64(s);
     else if(format==='binary'){const t=s.replace(/\s/g,'');if(!/^(?:[01]{8})*$/.test(t))throw Error('Expected 8-bit binary groups');v=Uint8Array.from(t.match(/.{8}/g)||[],x=>parseInt(x,2))}
     else throw Error('Unknown XOR format');
-    return td.decode(v.map((x,i)=>x^k[i%k.length]));
+    return td.decode(v.map((x,i)=>xorUnit(x,k[i%k.length],i,trace,false,decode)));
   }
-  const out=v.map((x,i)=>x^k[i%k.length]);
+  const out=v.map((x,i)=>xorUnit(x,k[i%k.length],i,trace,false,decode));
   if(format==='base64')return b64(out);
   if(format==='binary')return Array.from(out,x=>x.toString(2).padStart(8,'0')).join(' ');
   if(format==='hex')return hex(out);
