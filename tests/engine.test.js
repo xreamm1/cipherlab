@@ -38,4 +38,14 @@ test('classical cipher enumeration is bounded',async()=>{let progress;const out=
 
 test('text readability does not reward punctuation as letters',()=>{assert.ok(textReadability(',Z.)1?*YJ/X*h&%*R')<=15);assert.ok(textReadability('Привет, как дела?')>=70);assert.ok(textReadability('Hello, how are you?')>=70);assert.equal(textReadability(''),0);});
 
-test('cyclic XOR demo counts actual column and full-text checks',()=>{for(const lang of ['ru','en']){let last;const d=cyclicXorDemo(lang,p=>last=p);assert.equal(d.checked,3505);assert.equal(d.total,3505);assert.equal(last.percent,100);assert.equal(d.columns.length,20);assert.ok(d.results.length<=10);assert.ok(d.results.every(r=>r.score>=35));}});
+test('cyclic XOR demo counts actual column and full-text checks',()=>{for(const lang of ['ru','en']){let last;const d=cyclicXorDemo(lang,p=>last=p);assert.equal(d.checked,4470);assert.equal(d.total,4470);assert.equal(last.percent,100);assert.equal(d.columns.length,20);assert.ok(d.results.length<=10);assert.ok(d.results.every(r=>r.score>=35));}});
+
+test('known UTF-16 XOR fixture: supplied key and exact phrase',async()=>{
+  const plain='привет мир брутфорс',key='ключ';
+  const correct='5-7b-76-75-f-79-46e-7b-2-7b-46e-76-7a-78-c-3-4-7b-f';
+  const different='43c-44a-43e-439-47c-42f-432-449-45a-43f-448-43a-478-436-435-432-442';
+  assert.equal(await transform('XOR',plain,false,key,'utf16'),correct);
+  assert.equal(await transform('XOR',correct,true,key,'utf16'),plain);
+  assert.equal(different.split('-').length,17);
+  assert.notEqual(await transform('XOR',different,true,key,'utf16'),plain);
+});
