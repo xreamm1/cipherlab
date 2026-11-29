@@ -14,3 +14,5 @@ test('legacy continuous hex remains available',async()=>{const s='Привет';
 
 test('XOR detects supported formats',async()=>{const s='Hello, Привет 🌍',k='key';for(const format of ['utf16','hex','base64','binary']){const c=await transform('XOR',s,false,k,format);assert.equal(resolveXorFormat(c,true,k),format);assert.equal(await transform('XOR',c,true,k),s)}});
 test('XOR format ambiguity and override',()=>{assert.equal(resolveXorFormat('42c-427',true,'key'),'utf16');assert.equal(resolveXorFormat('01000001',true,'key'),'binary');assert.equal(resolveXorFormat('01000001',true,'key','hex'),'hex');assert.equal(resolveXorFormat('ab',true,'key'),'utf16');assert.equal(resolveXorFormat('ab',true,'hex:01'),'hex');assert.throws(()=>resolveXorFormat('!!!',true,'key'))});
+
+test('XOR accepts copied separators and invisible characters',async()=>{for(const c of ['443–42c–441–449','443‑42c‑441‑449','443 − 42c − 441 − 449','443-42c-441-449&#x20;','443-42c-441-449\u200b','0x443-0x42c-0x441-0x449','443 42c 441 449'])assert.equal(await transform('XOR',c,true,'you'),'куда');await assert.rejects(transform('XOR','443--449',true,'you'),/Invalid UTF-16 group: 2/);});
