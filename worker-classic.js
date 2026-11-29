@@ -7,8 +7,14 @@ function ub64(s){s=s.replace(/\s/g,'');if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+
 const alph32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function enc32(b,a){let v=0,n=0,o='';for(const x of b){v=(v<<8)|x;n+=8;while(n>=5){n-=5;o+=a[(v>>n)&31]}}if(n)o+=a[(v<<(5-n))&31];return o.padEnd(Math.ceil(o.length/8)*8,'=')}
 function dec32(s,a){let v=0,n=0,o=[];s=s.toUpperCase();for(const c of s.replace(/=+$/,'')){const x=a.indexOf(c);if(x<0)throw Error('Invalid Base32');v=(v<<5)|x;n+=5;if(n>=8){n-=8;o.push((v>>n)&255)}}const b=Uint8Array.from(o);if(enc32(b,a)!==s)throw Error('Invalid Base32 padding');return b}
-const encodings=['Hex','Base16','Base32','Base32 Hex','Base64','Base64 URL','Binary','Octal','Decimal','ASCII','UTF-8','Unicode Escape','URL Encoding','JSON Escape','Reverse Text','ROT5','ROT13','ROT18','ROT47','Atbash','Caesar Cipher','XOR'];
+const encodings=['Hex','Base16','Base32','Base32 Hex','Base64','Base64 URL','Binary','Octal','Decimal','ASCII','UTF-8','Unicode Escape','URL Encoding','JSON Escape','Reverse Text','ROT5','ROT5 RU','ROT13','ROT18','ROT47','ROT47 RU','Atbash','Caesar Cipher','XOR'];
 const hashes=['SHA-1','SHA-256','SHA-384','SHA-512','CRC32','HMAC'];
+function alphabetMap(s,shift,mirror=false,latin=true,russian=true){
+  const alphabets=[...(latin?['ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz']:[]),...(russian?['АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ','абвгдеёжзийклмнопрстуфхцчшщъыьэюя']:[])];
+  const table=new Map();
+  for(const a of alphabets){const n=a.length;for(let i=0;i<n;i++)table.set(a[i],a[mirror?n-1-i:((i+shift)%n+n)%n]);}
+  return s.replace(/[A-Za-zА-Яа-яЁё]/g,c=>table.get(c)??c);
+}
 function rot(s,n){return s.replace(/[a-z]/gi,c=>{const b=c<='Z'?65:97;return String.fromCharCode(b+((c.charCodeAt(0)-b+n)%26+26)%26)})}
 function xorUnit(x,k,i,trace,utf16,decode){
   const y=x^k;
@@ -77,11 +83,13 @@ case 'URL Encoding':return decode?decodeURIComponent(s):encodeURIComponent(s);
 case 'JSON Escape':return decode?JSON.parse('"'+s+'"'):JSON.stringify(s).slice(1,-1);
 case 'Reverse Text':return Array.from(s).reverse().join('');
 case 'ROT5':return s.replace(/\d/g,c=>String((+c+5)%10));
-case 'ROT13':return rot(s,13);
-case 'ROT18':return rot(s,13).replace(/\d/g,c=>String((+c+5)%10));
+case 'ROT5 RU':return alphabetMap(s,decode?-5:5,false,false,true).replace(/\d/g,c=>String((+c+5)%10));
+case 'ROT13':return alphabetMap(s,decode?-13:13);
+case 'ROT18':return alphabetMap(s,decode?-13:13).replace(/\d/g,c=>String((+c+5)%10));
 case 'ROT47':return s.replace(/[!-~]/g,c=>String.fromCharCode(33+(c.charCodeAt(0)-33+47)%94));
-case 'Atbash':return s.replace(/[a-z]/gi,c=>String.fromCharCode((c<='Z'?155:219)-c.charCodeAt(0)));
-case 'Caesar Cipher':{if(!/^-?\d+$/.test(key))throw Error('Enter integer shift');return rot(s,Number(key)%26*(decode?-1:1))}
+case 'ROT47 RU':return alphabetMap(s.replace(/[!-~]/g,c=>String.fromCharCode(33+(c.charCodeAt(0)-33+47)%94)),decode?-47:47,false,false,true);
+case 'Atbash':return alphabetMap(s,0,true);
+case 'Caesar Cipher':{if(!/^-?\d+$/.test(key)||!Number.isSafeInteger(Number(key)))throw Error('Enter integer shift');return alphabetMap(s,Number(key)%858*(decode?-1:1))}
 case 'XOR':{
   if(!key)throw Error('Enter a key (text or hex:...)');
   if(decode)s=normalizeXorCipher(s);
@@ -135,7 +143,7 @@ function traceResult(a,s,out,decode,add){
     const b=bytes(decode?out:s),encoded=decode?s.replace(/\s/g,''):out;
     for(let i=0;i<Math.min(b.length,600);i+=3){const group=Array.from(b.subarray(i,i+3),x=>x.toString(2).padStart(8,'0')).join('');const six=group.padEnd(Math.ceil(group.length/6)*6,'0').match(/.{6}/g)||[];const token=encoded.slice(i/3*4,i/3*4+4);const detail=group+' → '+six.join(' ')+' (индексы '+six.map(x=>parseInt(x,2)).join(', ')+')';add((i/3+1)+'. '+(decode?show(token)+' → '+six.join(' ')+' → '+group:detail+' → '+show(token)));}if(b.length>600)add('Показаны первые 200 групп.');return;
   }
-  if(['ROT5','ROT13','ROT18','ROT47','Atbash','Caesar Cipher','Reverse Text'].includes(a)){const left=Array.from(s),right=Array.from(out);for(let i=0;i<Math.min(left.length,200);i++){const j=a==='Reverse Text'?left.length-1-i:i;add((i+1)+'. '+show(left[j])+' → '+show(right[i]));}if(left.length>200)add('Показаны первые 200 символов.');return;}
+  if(['ROT5','ROT5 RU','ROT13','ROT18','ROT47','ROT47 RU','Atbash','Caesar Cipher','Reverse Text'].includes(a)){const left=Array.from(s),right=Array.from(out);for(let i=0;i<Math.min(left.length,200);i++){const j=a==='Reverse Text'?left.length-1-i:i;add((i+1)+'. '+show(left[j])+' → '+show(right[i]));}if(left.length>200)add('Показаны первые 200 символов.');return;}
   add('Исходное значение (до 300 символов): '+show(s.slice(0,300)));add('После применения '+a+' (до 300 символов): '+show(out.slice(0,300)));add('Для этого алгоритма отображается результат этапа, а не внутренние вычисления.');
 }
 const note=log=>self.postMessage({log});
