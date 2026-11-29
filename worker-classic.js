@@ -41,7 +41,9 @@ case 'Caesar Cipher':{if(!/^-?\d+$/.test(key))throw Error('Enter integer shift')
 case 'XOR':{
   if(!key)throw Error('Enter a key (text or hex:...)');
   const dashed=/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})+$/i.test(s.trim());
-  const format=xorFormat==='auto'?(decode&&dashed?'utf16':'hex'):xorFormat;
+  // Auto encodes UTF-16 units; undelimited long hex is the legacy UTF-8 format.
+  const single=/^[0-9a-f]{1,4}$/i.test(s.trim());
+  const format=xorFormat==='auto'?(key.startsWith('hex:')?'hex':!decode||dashed||single||!s.trim()?'utf16':'hex'):xorFormat;
   if(format==='utf16'){
     if(key.startsWith('hex:'))throw Error('UTF-16 XOR requires a text key');
     if(decode){
