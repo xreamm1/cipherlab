@@ -259,7 +259,7 @@ export function cyclicXorDemo(language='ru',onProgress=()=>{}){
   const keys=Array.from('абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ');
   for(let n=32;n<=126;n++)keys.push(String.fromCharCode(n));
   const lengths=[2,3,4,5,6].filter(l=>codes.length>=l*2);
-  const total=keys.length+lengths.reduce((n,l)=>n+l*keys.length+2**l,0),started=performance.now();
+  const total=keys.length+lengths.reduce((n,l)=>n+l*keys.length+3**l,0),started=performance.now();
   const candidates=[],seen=new Set(),columns=[];let checked=0,phase='Односимвольные ключи';
   const report=()=>onProgress({...progressSnapshot(checked,total,started),unit:'проверок/с',phase});
   const tick=()=>{checked++;if(checked%64===0)report();};
@@ -291,12 +291,12 @@ export function cyclicXorDemo(language='ru',onProgress=()=>{}){
         ranking.push({key,weight:weight/column.length});tick();
       }
       ranking.sort((a,b)=>b.weight-a.weight);
-      best.push(ranking.slice(0,2).map(r=>r.key));
-      columns.push({length:l,position:pos+1,best:ranking.slice(0,2).map(r=>({key:r.key,score:Math.round(r.weight*100)/100}))});
+      best.push(ranking.slice(0,3).map(r=>r.key));
+      columns.push({length:l,position:pos+1,best:ranking.slice(0,3).map(r=>({key:r.key,score:Math.round(r.weight*100)/100}))});
     }
     phase='Полные варианты: L = '+l;report();
-    for(let i=0;i<2**l;i++){
-      let key='';for(let pos=0;pos<l;pos++)key+=best[pos][(i>>pos)&1];
+    for(let i=0;i<3**l;i++){
+      let key='',index=i;for(let pos=0;pos<l;pos++){key+=best[pos][index%3];index=Math.floor(index/3);}
       evaluate(key,65,'Столбцы L='+l);
     }
   }
