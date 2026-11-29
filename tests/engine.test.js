@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat} from '../engine.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning} from '../engine.js';
 for(const a of encodings)test(a+' round trip',async()=>{const s='Hello, Привет 🌍 123!',k=a==='Caesar Cipher'?'7':'test';assert.equal(await transform(a,await transform(a,s,false,k),true,k),s)});
 test('vectors',async()=>{assert.equal(await transform('Base64','foobar'),'Zm9vYmFy');assert.equal(await transform('Base32','foobar'),'MZXW6YTBOI======');assert.equal(await transform('SHA-256','abc'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(await transform('CRC32','123456789'),'cbf43926')});
 test('invalid input',async()=>{await assert.rejects(transform('Hex','xyz',true));await assert.rejects(transform('XOR','abc',false,''));await assert.rejects(transform('Base64','!abc',true))});
@@ -16,3 +16,7 @@ test('XOR detects supported formats',async()=>{const s='Hello, Привет 🌍
 test('XOR format ambiguity and override',()=>{assert.equal(resolveXorFormat('42c-427',true,'key'),'utf16');assert.equal(resolveXorFormat('01000001',true,'key'),'binary');assert.equal(resolveXorFormat('01000001',true,'key','hex'),'hex');assert.equal(resolveXorFormat('ab',true,'key'),'utf16');assert.equal(resolveXorFormat('ab',true,'hex:01'),'hex');assert.throws(()=>resolveXorFormat('!!!',true,'key'))});
 
 test('XOR accepts copied separators and invisible characters',async()=>{for(const c of ['443–42c–441–449','443‑42c‑441‑449','443 − 42c − 441 − 449','443-42c-441-449&#x20;','443-42c-441-449\u200b','0x443-0x42c-0x441-0x449','443 42c 441 449'])assert.equal(await transform('XOR',c,true,'you'),'куда');await assert.rejects(transform('XOR','443--449',true,'you'),/Invalid UTF-16 group: 2/);});
+
+test('UTF-16 XOR round trip with emoji and non-ASCII key',async()=>{const s='Привет, 世界 🌍!',k='🧪_Key99_Тест_🚀_XyZ';const c=await transform('XOR',s,false,k);const o=await transform('XOR',c,true,k);assert.equal(o,s);assert.equal(xorTextWarning(o),'');});
+test('XOR warning for broken surrogate and control characters',()=>{assert.ok(xorTextWarning(String.fromCharCode(0xd800)+'abc'));assert.ok(xorTextWarning(String.fromCharCode(1,2,3)+'a'));assert.equal(xorTextWarning('Привет 🌍'),'');});
+test('Unicode code point XOR detected by wide groups',async()=>{const s='🚀Привет',k='key';const c=await transform('XOR',s,false,k,'codepoint');assert.equal(resolveXorFormat(c,true,k),'codepoint');assert.equal(await transform('XOR',c,true,k),s);});
