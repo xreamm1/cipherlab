@@ -71,6 +71,8 @@ export function resolveXorFormat(s,decode,key='',requested='auto'){
   try{ub64(compact);return 'base64'}catch{}
   throw Error('Unrecognized XOR ciphertext format');
 }
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);return c>>>0});
+export function crc32(b){let c=0xffffffff;for(const x of b)c=(c>>>8)^crcTable[(c^x)&255];return ((c^0xffffffff)>>>0).toString(16).padStart(8,'0')}
 export async function transform(a,s,decode=false,key='',xorFormat='auto',trace=null){const b=bytes(s);switch(a){
 case 'Base16':case 'Hex':return decode?td.decode(unhex(s)):hex(b);
 case 'Base64':return decode?td.decode(ub64(s)):b64(b);
@@ -124,7 +126,7 @@ case 'XOR':{
   if(format==='hex')return hex(out);
   throw Error('Unknown XOR format');
 }
-case 'CRC32':{let c=-1;for(const x of b){c^=x;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return ((c^-1)>>>0).toString(16).padStart(8,'0')}
+case 'CRC32':return crc32(b);
 case 'HMAC':{if(!key)throw Error('Enter HMAC key');const k=await crypto.subtle.importKey('raw',bytes(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(new Uint8Array(await crypto.subtle.sign('HMAC',k,b)))}
 default:if(hashes.includes(a))return hex(new Uint8Array(await crypto.subtle.digest(a,b)));throw Error('Unknown algorithm: '+a)
 }}
@@ -168,28 +170,54 @@ export function hashDemoPlan(alphabet,maxLength){
   let total=0;for(let i=1;i<=maxLength;i++)total+=chars.length**i;
   return {chars,total,maxLength};
 }
+function progressSnapshot(checked,total,started){const seconds=(performance.now()-started)/1000;return {checked,total,percent:total?100*checked/total:0,hashesPerSec:seconds>0?checked/seconds:0};}
 export async function hashDemoSearch(algorithm,target,alphabet='abc',maxLength=3,onProgress=()=>{}){
   if(!demoHashes.includes(algorithm))throw Error('Unsupported demo hash');
   const wanted=target.replace(/\s/g,'').toLowerCase();
   if(!/^[0-9a-f]+$/.test(wanted)||wanted.length!==hashLengths[algorithm])throw Error('Invalid target hash length');
-  const {chars,total}=hashDemoPlan(alphabet,maxLength);
-  let checked=0;
-  onProgress({checked,total});
+  const {chars,total}=hashDemoPlan(alphabet,maxLength);let checked=0;const started=performance.now();
+  const report=()=>onProgress(progressSnapshot(checked,total,started));report();
   for(let length=1;length<=maxLength;length++){
-    const limit=chars.length**length;
-    for(let index=0;index<limit;index++){
-      let value=index,word='';
-      for(let place=0;place<length;place++){word=chars[value%chars.length]+word;value=Math.floor(value/chars.length);}
-      const digest=await transform(algorithm,word);
-      checked++;
-      if(digest===wanted){onProgress({checked,total});return {found:true,word,checked,total};}
-      if(checked%32===0)onProgress({checked,total});
+    const indices=new Uint8Array(length);
+    for(let i=0;i<chars.length**length;i++){
+      let word='';for(const index of indices)word+=chars[index];
+      const digest=await transform(algorithm,word);checked++;
+      if(digest===wanted){report();return {found:true,word,checked,total};}
+      if(checked%32===0)report();
+      for(let p=length-1;p>=0;p--){if(++indices[p]<chars.length)break;indices[p]=0;}
     }
   }
-  onProgress({checked,total});
-  return {found:false,word:'',checked,total};
+  report();return {found:false,word:'',checked,total};
 }
-
+export async function verifyHmac(message,key,target){
+  if(!key)throw Error('Enter HMAC key');
+  const t=target.replace(/\s/g,'');if(!/^[a-f0-9]{64}$/i.test(t))throw Error('Invalid target hash length');
+  const k=await crypto.subtle.importKey('raw',bytes(key),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  return crypto.subtle.verify('HMAC',k,unhex(t),bytes(message));
+}
+export async function bruteForceCipher(input,selection='Auto',onProgress=()=>{}){
+  if(!input.trim()||input.length>4096)throw Error('Invalid classical cipher input');
+  const tasks=[],t=normalizeXorCipher(input);
+  if(selection==='Auto'||selection==='Caesar Cipher')for(let n=1;n<=32;n++)tasks.push({algorithm:'Caesar Cipher',key:String(n)});
+  if(selection==='Auto'||selection==='XOR'){
+    const keys=Array.from('абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ');
+    for(let n=32;n<=126;n++)keys.push(String.fromCharCode(n));
+    let validUtf16=false,validHex=false,validBase64=false;
+    try{utf16Parts(t);validUtf16=true}catch{}
+    try{unhex(t);validHex=true}catch{}
+    try{ub64(t);validBase64=true}catch{}
+    for(const key of keys){if(validUtf16)tasks.push({algorithm:'XOR',key,format:'utf16'});if(validHex)tasks.push({algorithm:'XOR',key,format:'hex'});if(validBase64)tasks.push({algorithm:'XOR',key,format:'base64'});}
+  }
+  const started=performance.now(),total=tasks.length,top=[];let checked=0;
+  const report=()=>onProgress({...progressSnapshot(checked,total,started),unit:'вариантов/с'});report();
+  for(const task of tasks){
+    try{const value=await transform(task.algorithm,input,true,task.key,task.format||'auto');if(value!==input&&!xorTextWarning(value)){
+      const score=xorReadability(value);if(score>0&&!top.some(r=>r.value===value&&r.algorithm===task.algorithm)){top.push({...task,value,score});top.sort((a,b)=>b.score-a.score);if(top.length>10)top.pop();}
+    }}catch{}
+    checked++;if(checked%16===0)report();
+  }
+  report();return top;
+}
 
 export function possibleKeyCipher(s){
   const t=normalizeXorCipher(s);
