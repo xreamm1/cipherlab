@@ -195,6 +195,25 @@ export async function verifyHmac(message,key,target){
   const k=await crypto.subtle.importKey('raw',bytes(key),{name:'HMAC',hash:'SHA-256'},false,['verify']);
   return crypto.subtle.verify('HMAC',k,unhex(t),bytes(message));
 }
+export function textReadability(s){
+  let n=0,letters=0,spaces=0,normal=0,digits=0,other=0,invalid=0;
+  for(const c of s){
+    n++;
+    if(/[А-Яа-яЁёA-Za-z]/u.test(c))letters++;
+    else if(/[ \t\r\n]/u.test(c))spaces++;
+    else if(/[.,!?;:…«»“”‘’'()–—-]/u.test(c))normal++;
+    else if(/[0-9]/u.test(c))digits++;
+    else if(/[\p{Cc}\p{Cs}\p{Co}]/u.test(c)||c==='\ufffd')invalid++;
+    else other++;
+  }
+  if(!n)return 0;
+  let score=(letters+spaces*0.85+normal*0.2+digits*0.1-other*1.6-invalid*4)/n*100;
+  if(n>12&&spaces===0)score-=22;
+  if(n>12&&spaces/n>0.35)score-=15;
+  if(n>12&&letters/n<0.5)score-=20;
+  if(letters===0)score=Math.min(score,10);
+  return Math.round(Math.max(0,Math.min(100,score)));
+}
 export async function bruteForceCipher(input,selection='Auto',onProgress=()=>{}){
   if(!input.trim()||input.length>4096)throw Error('Invalid classical cipher input');
   const tasks=[],t=normalizeXorCipher(input);
@@ -212,7 +231,7 @@ export async function bruteForceCipher(input,selection='Auto',onProgress=()=>{})
   const report=()=>onProgress({...progressSnapshot(checked,total,started),unit:'вариантов/с'});report();
   for(const task of tasks){
     try{const value=await transform(task.algorithm,input,true,task.key,task.format||'auto');if(value!==input&&!xorTextWarning(value)){
-      const score=xorReadability(value);if(score>0&&!top.some(r=>r.value===value&&r.algorithm===task.algorithm)){top.push({...task,value,score});top.sort((a,b)=>b.score-a.score);if(top.length>10)top.pop();}
+      const score=textReadability(value);if(score>=35&&!top.some(r=>r.value===value&&r.algorithm===task.algorithm)){top.push({...task,value,score});top.sort((a,b)=>b.score-a.score);if(top.length>10)top.pop();}
     }}catch{}
     checked++;if(checked%16===0)report();
   }
