@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings} from '../engine.js';
+for(const a of encodings)test(a+' round trip',async()=>{const s='Hello, Привет 🌍 123!',k=a==='Caesar Cipher'?'7':'test';assert.equal(await transform(a,await transform(a,s,false,k),true,k),s)});
+test('vectors',async()=>{assert.equal(await transform('Base64','foobar'),'Zm9vYmFy');assert.equal(await transform('Base32','foobar'),'MZXW6YTBOI======');assert.equal(await transform('SHA-256','abc'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(await transform('CRC32','123456789'),'cbf43926')});
+test('invalid input',async()=>{await assert.rejects(transform('Hex','xyz',true));await assert.rejects(transform('XOR','abc',false,''));await assert.rejects(transform('Base64','!abc',true))});
+test('nested detection',async()=>{const s=await transform('Base64',await transform('Hex','Hello world'));assert.ok((await detect(s)).some(x=>x.value==='Hello world'))});
