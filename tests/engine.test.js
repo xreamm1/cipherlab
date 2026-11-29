@@ -5,3 +5,5 @@ test('invalid input',async()=>{await assert.rejects(transform('Hex','xyz',true))
 test('nested detection',async()=>{const s=await transform('Base64',await transform('Hex','Hello world'));assert.ok((await detect(s)).some(x=>x.value==='Hello world'))});
 test('XOR UTF-16 round trip and auto detection',async()=>{const s='Привет 🌍',k='key';const c=await transform('XOR',s,false,k,'utf16');assert.equal(await transform('XOR',c,true,k,'utf16'),s);assert.equal(await transform('XOR',c,true,k),s);assert.equal(await transform('XOR','42c-427',true,'key'),'чт');});
 test('XOR alternate byte formats',async()=>{for(const f of ['hex','base64','binary']){const s='Привет 🌍';assert.equal(await transform('XOR',await transform('XOR',s,false,'ключ',f),true,'ключ',f),s)}});
+
+test('XOR trace is calculated from the actual operands',async()=>{const rows=[];assert.equal(await transform('XOR','42c-427',true,'key','utf16',v=>rows.push(v)),'чт');assert.ok(rows[0].includes('0x42c XOR 0x6b'));assert.ok(rows[0].includes('0x447'));assert.ok(rows[1].includes('0x442'));});
