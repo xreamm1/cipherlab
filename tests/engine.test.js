@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning,xorDecodeCandidates,identifyHash,hashDemoPlan,hashDemoSearch,possibleKeyCipher} from '../engine.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning,xorDecodeCandidates,identifyHash,hashDemoPlan,hashDemoSearch,possibleKeyCipher,crc32,verifyHmac,bruteForceCipher} from '../engine.js';
 for(const a of encodings)test(a+' round trip',async()=>{const s='Hello, Привет 🌍 123!',k=a==='Caesar Cipher'?'7':'test';assert.equal(await transform(a,await transform(a,s,false,k),true,k),s)});
 test('vectors',async()=>{assert.equal(await transform('Base64','foobar'),'Zm9vYmFy');assert.equal(await transform('Base32','foobar'),'MZXW6YTBOI======');assert.equal(await transform('SHA-256','abc'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(await transform('CRC32','123456789'),'cbf43926')});
 test('invalid input',async()=>{await assert.rejects(transform('Hex','xyz',true));await assert.rejects(transform('XOR','abc',false,''));await assert.rejects(transform('Base64','!abc',true))});
@@ -31,3 +31,7 @@ test('identify possible digest formats, not a unique hash',()=>{assert.deepEqual
 test('bounded educational hash enumeration',async()=>{const digest=await transform('SHA-512','cab');const r=await hashDemoSearch('SHA-512',digest,'abc',3);assert.equal(r.word,'cab');assert.equal(r.found,true);assert.equal(r.total,39);assert.equal(hashDemoPlan('abcdef',4).total,1554);await assert.rejects(hashDemoSearch('SHA-512',digest,'abcdefg',4));const absent=await hashDemoSearch('SHA-512',await transform('SHA-512','xyz'),'abc',2);assert.equal(absent.found,false);assert.equal(absent.checked,12);});
 
 test('auto key prompt is heuristic and does not classify digest as encrypted',()=>{assert.equal(possibleKeyCipher('443-42c-441-449'),true);assert.equal(possibleKeyCipher('a'.repeat(128)),false);assert.equal(possibleKeyCipher(''),false);});
+
+test('CRC32 table matches vector and empty input',()=>{assert.equal(crc32(new TextEncoder().encode('123456789')),'cbf43926');assert.equal(crc32(new Uint8Array()),'00000000')});
+test('HMAC verifies known key',async()=>{const target=await transform('HMAC','Привет',false,'ключ');assert.equal(await verifyHmac('Привет','ключ',target),true);assert.equal(await verifyHmac('Привет','другой',target),false)});
+test('classical cipher enumeration is bounded',async()=>{let progress;const out=await bruteForceCipher('D','Caesar Cipher',p=>progress=p);assert.equal(progress.checked,32);assert.equal(progress.percent,100);assert.ok(out.length<=10)});
