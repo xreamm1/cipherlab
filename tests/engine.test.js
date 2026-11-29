@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning,xorDecodeCandidates,identifyHash,hashDemoPlan,hashDemoSearch,possibleKeyCipher,crc32,verifyHmac,bruteForceCipher,textReadability} from '../engine.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {transform,detect,encodings,resolveXorFormat,xorTextWarning,xorDecodeCandidates,identifyHash,hashDemoPlan,hashDemoSearch,possibleKeyCipher,crc32,verifyHmac,bruteForceCipher,textReadability,cyclicXorDemo} from '../engine.js';
 for(const a of encodings)test(a+' round trip',async()=>{const s='Hello, Привет 🌍 123!',k=a==='Caesar Cipher'?'7':'test';assert.equal(await transform(a,await transform(a,s,false,k),true,k),s)});
 test('vectors',async()=>{assert.equal(await transform('Base64','foobar'),'Zm9vYmFy');assert.equal(await transform('Base32','foobar'),'MZXW6YTBOI======');assert.equal(await transform('SHA-256','abc'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(await transform('CRC32','123456789'),'cbf43926')});
 test('invalid input',async()=>{await assert.rejects(transform('Hex','xyz',true));await assert.rejects(transform('XOR','abc',false,''));await assert.rejects(transform('Base64','!abc',true))});
@@ -37,3 +37,5 @@ test('HMAC verifies known key',async()=>{const target=await transform('HMAC','П
 test('classical cipher enumeration is bounded',async()=>{let progress;const out=await bruteForceCipher('D','Caesar Cipher',p=>progress=p);assert.equal(progress.checked,32);assert.equal(progress.percent,100);assert.ok(out.length<=10)});
 
 test('text readability does not reward punctuation as letters',()=>{assert.ok(textReadability(',Z.)1?*YJ/X*h&%*R')<=15);assert.ok(textReadability('Привет, как дела?')>=70);assert.ok(textReadability('Hello, how are you?')>=70);assert.equal(textReadability(''),0);});
+
+test('cyclic XOR demo counts actual column and full-text checks',()=>{for(const lang of ['ru','en']){let last;const d=cyclicXorDemo(lang,p=>last=p);assert.equal(d.checked,3505);assert.equal(d.total,3505);assert.equal(last.percent,100);assert.equal(d.columns.length,20);assert.ok(d.results.length<=10);assert.ok(d.results.every(r=>r.score>=35));}});
