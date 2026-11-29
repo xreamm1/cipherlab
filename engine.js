@@ -129,3 +129,26 @@ case 'HMAC':{if(!key)throw Error('Enter HMAC key');const k=await crypto.subtle.i
 default:if(hashes.includes(a))return hex(new Uint8Array(await crypto.subtle.digest(a,b)));throw Error('Unknown algorithm: '+a)
 }}
 export async function detect(s,depth=3){const seen=new Set([s]),results=[],queue=[{value:s,chain:[],stages:[]}];const candidates=['Hex','Base32','Base32 Hex','Base64','Base64 URL','Binary','Octal','Decimal','URL Encoding','Unicode Escape','JSON Escape'];while(queue.length&&results.length<48){const p=queue.shift();if(p.chain.length>=depth)continue;for(const a of candidates){try{const value=await transform(a,p.value,true);if(!value||seen.has(value)||value.length>200000)continue;seen.add(value);const chars=Array.from(value),score=Math.round(100*chars.filter(c=>/[\p{L}\p{N}\p{P}\p{Zs}\r\n\t]/u.test(c)).length/chars.length);if(score<75)continue;const item={value,chain:[...p.chain,a],stages:[...p.stages,value],score};results.push(item);queue.push(item)}catch{}}}return results.sort((a,b)=>b.score-a.score||a.chain.length-b.chain.length)}
+
+export function xorReadability(s){
+  let score=0,n=0;
+  for(const c of s){const v=c.codePointAt(0);n++;if((v>=0xd800&&v<=0xdfff)||v===0xfffd||(/[\p{Cc}\p{Co}]/u.test(c)&&!/[ \t\r\n]/.test(c)))score-=4;else if(/[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{Zs}\p{P}\p{Extended_Pictographic}]/u.test(c)||/[\t\r\n]/.test(c))score+=1;else if(/\p{L}/u.test(c))score+=0.5;}
+  return Math.max(0,Math.min(100,Math.round(100*score/Math.max(1,n))));
+}
+export async function xorDecodeCandidates(input,key,requested='auto'){
+  const primary=resolveXorFormat(input,true,key,requested);
+  const formats=[primary];
+  const t=normalizeXorCipher(input);
+  // Only test the two Unicode representations of the same supplied key.
+  if(requested==='auto'&&!key.startsWith('hex:')&&/^(?:0x)?[0-9a-f]{1,4}(?:\s*-\s*(?:0x)?[0-9a-f]{1,4})+$/i.test(t)&&Array.from(key).length!==key.length){
+    if(primary==='utf16')formats.push('codepoint');
+  }
+  const results=[];let firstError;
+  for(const format of formats){
+    try{const value=await transform('XOR',input,true,key,format);if(!results.some(r=>r.value===value))results.push({format,value,score:xorReadability(value),warning:xorTextWarning(value)});}
+    catch(e){if(!firstError)firstError=e;}
+  }
+  if(!results.length)throw firstError||Error('Unrecognized XOR ciphertext format');
+  if(results.length>1&&results[0].warning&&!results[1].warning&&results[1].score>=75&&results[1].score-results[0].score>=25)results.reverse();
+  return results;
+}
