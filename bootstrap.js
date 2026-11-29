@@ -1,0 +1,1 @@
+document.addEventListener('DOMContentLoaded',()=>{const status=document.getElementById('status');import('./app.js').catch(error=>{status.textContent='Initialization failed: '+error.message;console.error(error)});});
