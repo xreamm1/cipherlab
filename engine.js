@@ -152,3 +152,40 @@ export async function xorDecodeCandidates(input,key,requested='auto'){
   if(results.length>1&&results[0].warning&&!results[1].warning&&results[1].score>=75&&results[1].score-results[0].score>=25)results.reverse();
   return results;
 }
+
+
+export const demoHashes=['SHA-1','SHA-256','SHA-384','SHA-512','CRC32'];
+const hashLengths={'SHA-1':40,'SHA-256':64,'SHA-384':96,'SHA-512':128,'CRC32':8};
+export function identifyHash(s){
+  const t=s.replace(/\s/g,'');
+  if(!/^[a-f0-9]+$/i.test(t))return [];
+  const possibilities={8:['CRC32'],32:['MD5'],40:['SHA-1'],56:['SHA-224','SHA3-224'],64:['SHA-256','SHA3-256','HMAC-SHA256'],96:['SHA-384','SHA3-384'],128:['SHA-512','SHA3-512','HMAC-SHA512']};
+  return possibilities[t.length]||[];
+}
+export function hashDemoPlan(alphabet,maxLength){
+  const chars=Array.from(new Set(Array.from(alphabet)));
+  if(chars.length<1||chars.length>6||!/^[a-zа-яё]+$/iu.test(alphabet)||!Number.isInteger(maxLength)||maxLength<1||maxLength>4)throw Error('Invalid demo alphabet or length');
+  let total=0;for(let i=1;i<=maxLength;i++)total+=chars.length**i;
+  return {chars,total,maxLength};
+}
+export async function hashDemoSearch(algorithm,target,alphabet='abc',maxLength=3,onProgress=()=>{}){
+  if(!demoHashes.includes(algorithm))throw Error('Unsupported demo hash');
+  const wanted=target.replace(/\s/g,'').toLowerCase();
+  if(!/^[0-9a-f]+$/.test(wanted)||wanted.length!==hashLengths[algorithm])throw Error('Invalid target hash length');
+  const {chars,total}=hashDemoPlan(alphabet,maxLength);
+  let checked=0;
+  onProgress({checked,total});
+  for(let length=1;length<=maxLength;length++){
+    const limit=chars.length**length;
+    for(let index=0;index<limit;index++){
+      let value=index,word='';
+      for(let place=0;place<length;place++){word=chars[value%chars.length]+word;value=Math.floor(value/chars.length);}
+      const digest=await transform(algorithm,word);
+      checked++;
+      if(digest===wanted){onProgress({checked,total});return {found:true,word,checked,total};}
+      if(checked%32===0)onProgress({checked,total});
+    }
+  }
+  onProgress({checked,total});
+  return {found:false,word:'',checked,total};
+}
