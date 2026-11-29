@@ -35,13 +35,27 @@ function utf16Parts(s){
     return parseInt(p,16);
   });
 }
+export function xorTextWarning(s){
+  let suspicious=0,total=0,unpaired=0;
+  for(const c of s){const n=c.codePointAt(0);total++;if(n>=0xd800&&n<=0xdfff)unpaired++;if((n<32&&n!==9&&n!==10&&n!==13)||(n>=127&&n<=159)||n===0xfffd||(n>=0xe000&&n<=0xf8ff))suspicious++;}
+  if(unpaired)return 'Результат содержит непарные суррогаты UTF-16 ('+unpaired+'). Проверьте точный ключ и способ шифрования исходного текста.';
+  if(suspicious&&suspicious/Math.max(1,total)>=0.08)return 'В результате много непечатаемых или служебных символов. Возможно, ключ или способ шифрования не совпадает.';
+  return '';
+}
 export function resolveXorFormat(s,decode,key='',requested='auto'){
   if(requested!=='auto')return requested;
   const byteKey=key.startsWith('hex:');
   if(!decode)return byteKey?'hex':'utf16';
   const t=normalizeXorCipher(s), compact=t.replace(/\s/g,'');
   if(!t)return byteKey?'hex':'utf16';
-  if(t.includes('-')&&!byteKey){utf16Parts(t);return 'utf16'}
+  if(t.includes('-')&&!byteKey){
+    const groups=t.split(/\s*-\s*/);
+    if(groups.every(p=>/^(?:0x)?[0-9a-f]{1,6}$/i.test(p))&&groups.some(p=>parseInt(p,16)>0xffff)){
+      if(groups.some(p=>parseInt(p,16)>0x1fffff))throw Error('Invalid Unicode XOR group');
+      return 'codepoint';
+    }
+    utf16Parts(t);return 'utf16'
+  }
   if(t.includes('-')&&byteKey)return 'hex';
   if(!byteKey&&/^(?:0x)?[0-9a-f]{1,4}(?:\s+(?:0x)?[0-9a-f]{1,4})+$/i.test(t)&&t.split(/\s+/).some(p=>p.replace(/^0x/i,'').length!==2))return 'utf16';
   if(!byteKey&&/^0x[0-9a-f]{1,4}$/i.test(t))return 'utf16';
@@ -72,6 +86,12 @@ case 'XOR':{
   if(!key)throw Error('Enter a key (text or hex:...)');
   if(decode)s=normalizeXorCipher(s);
   const format=resolveXorFormat(s,decode,key,xorFormat);
+  if(format==='codepoint'){
+    if(key.startsWith('hex:'))throw Error('UTF-16 XOR requires a text key');
+    const k=Array.from(key,c=>c.codePointAt(0));
+    const v=decode?(s?s.split(/\s*-\s*/).map(p=>{if(!/^(?:0x)?[0-9a-f]{1,6}$/i.test(p)||parseInt(p,16)>0x1fffff)throw Error('Invalid Unicode XOR group');return parseInt(p,16)}):[]):Array.from(s,c=>c.codePointAt(0));
+    return v.map((x,i)=>{const y=x^k[i%k.length];if(decode&&y>0x10ffff)throw Error('Invalid Unicode XOR result');if(trace&&i<200)trace((i+1)+'. 0x'+x.toString(16)+' XOR 0x'+k[i%k.length].toString(16)+' = 0x'+y.toString(16));return decode?String.fromCodePoint(y):y.toString(16)}).join(decode?'':'-');
+  }
   if(format==='utf16'){
     if(key.startsWith('hex:'))throw Error('UTF-16 XOR requires a text key');
     if(decode){
