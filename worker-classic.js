@@ -10,7 +10,18 @@ function dec32(s,a){let v=0,n=0,o=[];s=s.toUpperCase();for(const c of s.replace(
 const encodings=['Hex','Base16','Base32','Base32 Hex','Base64','Base64 URL','Binary','Octal','Decimal','ASCII','UTF-8','Unicode Escape','URL Encoding','JSON Escape','Reverse Text','ROT5','ROT13','ROT18','ROT47','Atbash','Caesar Cipher','XOR'];
 const hashes=['SHA-1','SHA-256','SHA-384','SHA-512','CRC32','HMAC'];
 function rot(s,n){return s.replace(/[a-z]/gi,c=>{const b=c<='Z'?65:97;return String.fromCharCode(b+((c.charCodeAt(0)-b+n)%26+26)%26)})}
-async function transform(a,s,decode=false,key='',xorFormat='auto'){const b=bytes(s);switch(a){
+function xorUnit(x,k,i,trace,utf16,decode){
+  const y=x^k;
+  if(trace&&i<200){
+    const hx=n=>'0x'+n.toString(16);
+    const char=n=>n===32?'пробел':n>=0xd800&&n<=0xdfff?'часть символа UTF-16':JSON.stringify(String.fromCharCode(n));
+    const keyLabel=utf16?' ('+char(k)+')':k>=32&&k<=126?' ('+char(k)+')':'';
+    const shown=utf16?' ('+char(decode?y:x)+')':y>=32&&y<=126?' ('+char(y)+')':'';
+    trace((i+1)+'. '+hx(x)+' XOR '+hx(k)+keyLabel+' = '+hx(y)+shown);
+  }
+  return y;
+}
+async function transform(a,s,decode=false,key='',xorFormat='auto',trace=null){const b=bytes(s);switch(a){
 case 'Base16':case 'Hex':return decode?td.decode(unhex(s)):hex(b);
 case 'Base64':return decode?td.decode(ub64(s)):b64(b);
 case 'Base64 URL':if(!decode)return b64(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');if(!/^[\w-]*$/.test(s))throw Error('Invalid Base64 URL');return td.decode(ub64(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')));
@@ -36,9 +47,9 @@ case 'XOR':{
     if(decode){
       if(!s.trim())return '';
       if(!/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})*$/i.test(s.trim()))throw Error('Expected UTF-16 hex units separated by hyphens');
-      return s.trim().split(/\s*-\s*/).map((x,i)=>String.fromCharCode(parseInt(x,16)^key.charCodeAt(i%key.length))).join('');
+      return s.trim().split(/\s*-\s*/).map((x,i)=>String.fromCharCode(xorUnit(parseInt(x,16),key.charCodeAt(i%key.length),i,trace,true,true))).join('');
     }
-    const out=[];for(let i=0;i<s.length;i++)out.push((s.charCodeAt(i)^key.charCodeAt(i%key.length)).toString(16));
+    const out=[];for(let i=0;i<s.length;i++)out.push(xorUnit(s.charCodeAt(i),key.charCodeAt(i%key.length),i,trace,true,false).toString(16));
     return out.join('-');
   }
   const k=key.startsWith('hex:')?unhex(key.slice(4)):bytes(key);
@@ -49,9 +60,9 @@ case 'XOR':{
     else if(format==='base64')v=ub64(s);
     else if(format==='binary'){const t=s.replace(/\s/g,'');if(!/^(?:[01]{8})*$/.test(t))throw Error('Expected 8-bit binary groups');v=Uint8Array.from(t.match(/.{8}/g)||[],x=>parseInt(x,2))}
     else throw Error('Unknown XOR format');
-    return td.decode(v.map((x,i)=>x^k[i%k.length]));
+    return td.decode(v.map((x,i)=>xorUnit(x,k[i%k.length],i,trace,false,decode)));
   }
-  const out=v.map((x,i)=>x^k[i%k.length]);
+  const out=v.map((x,i)=>xorUnit(x,k[i%k.length],i,trace,false,decode));
   if(format==='base64')return b64(out);
   if(format==='binary')return Array.from(out,x=>x.toString(2).padStart(8,'0')).join(' ');
   if(format==='hex')return hex(out);
@@ -63,6 +74,22 @@ default:if(hashes.includes(a))return hex(new Uint8Array(await crypto.subtle.dige
 }}
 async function detect(s,depth=3){const seen=new Set([s]),results=[],queue=[{value:s,chain:[],stages:[]}];const candidates=['Hex','Base32','Base32 Hex','Base64','Base64 URL','Binary','Octal','Decimal','URL Encoding','Unicode Escape','JSON Escape'];while(queue.length&&results.length<48){const p=queue.shift();if(p.chain.length>=depth)continue;for(const a of candidates){try{const value=await transform(a,p.value,true);if(!value||seen.has(value)||value.length>200000)continue;seen.add(value);const chars=Array.from(value),score=Math.round(100*chars.filter(c=>/[\p{L}\p{N}\p{P}\p{Zs}\r\n\t]/u.test(c)).length/chars.length);if(score<75)continue;const item={value,chain:[...p.chain,a],stages:[...p.stages,value],score};results.push(item);queue.push(item)}catch{}}}return results.sort((a,b)=>b.score-a.score||a.chain.length-b.chain.length)}
 
+function traceResult(a,s,out,decode,add){
+  const show=v=>JSON.stringify(v);
+  if(a==='XOR'){add('Готовый текст или шифр находится в поле «Результат».');return}
+  if(/^(SHA-|CRC|HMAC)/.test(a)){add('Вход: '+bytes(s).length+' байт.');add('Получен хеш: '+out);add('Внутренние раунды Web Crypto API недоступны; обратного декодирования нет.');return}
+  if(['Hex','Base16','UTF-8','Binary','Octal','Decimal','ASCII'].includes(a)){
+    const radix=a==='Binary'?2:a==='Octal'?8:['Decimal','ASCII'].includes(a)?10:16;
+    const b=bytes(decode?out:s),width=radix===2?8:radix===8?3:radix===16?2:1;
+    for(let i=0;i<Math.min(b.length,200);i++){const code=b[i].toString(radix).padStart(width,'0');const label=b[i]===32?'пробел':b[i]>=33&&b[i]<=126?show(String.fromCharCode(b[i])):'байт UTF-8';add((i+1)+'. '+(decode?code+' → '+b[i]+' ('+label+')':b[i]+' ('+label+') → '+code));}if(b.length>200)add('Показано 200 из '+b.length+' байт.');return;
+  }
+  if(['Base64','Base64 URL'].includes(a)){
+    const b=bytes(decode?out:s),encoded=decode?s.replace(/\s/g,''):out;
+    for(let i=0;i<Math.min(b.length,600);i+=3){const group=Array.from(b.subarray(i,i+3),x=>x.toString(2).padStart(8,'0')).join('');const six=group.padEnd(Math.ceil(group.length/6)*6,'0').match(/.{6}/g)||[];const token=encoded.slice(i/3*4,i/3*4+4);const detail=group+' → '+six.join(' ')+' (индексы '+six.map(x=>parseInt(x,2)).join(', ')+')';add((i/3+1)+'. '+(decode?show(token)+' → '+six.join(' ')+' → '+group:detail+' → '+show(token)));}if(b.length>600)add('Показаны первые 200 групп.');return;
+  }
+  if(['ROT5','ROT13','ROT18','ROT47','Atbash','Caesar Cipher','Reverse Text'].includes(a)){const left=Array.from(s),right=Array.from(out);for(let i=0;i<Math.min(left.length,200);i++){const j=a==='Reverse Text'?left.length-1-i:i;add((i+1)+'. '+show(left[j])+' → '+show(right[i]));}if(left.length>200)add('Показаны первые 200 символов.');return;}
+  add('Исходное значение (до 300 символов): '+show(s.slice(0,300)));add('После применения '+a+' (до 300 символов): '+show(out.slice(0,300)));add('Для этого алгоритма отображается результат этапа, а не внутренние вычисления.');
+}
 const note=log=>self.postMessage({log});
 function describe(a,decode,format){if(a==='XOR')return 'XOR: '+(decode?'чтение шифра и применение ключа':'применение ключа и запись шифра')+'; формат '+(format||'auto')+'.';if(a==='HMAC'||/^(SHA-|CRC)/.test(a))return 'Вычисление цифрового отпечатка; обратного преобразования нет.';if(/^(Base|Hex|Binary|Octal|Decimal|ASCII|UTF-8)/.test(a))return decode?'Проверка формата и преобразование в текст UTF-8.':'Преобразование текста UTF-8 в выбранное представление.';return 'Применение правил алгоритма '+a+'.';}
-self.onmessage=async({data:d})=>{try{let output='',results=[];note('Обработка запущена в отдельном потоке браузера.');if(d.mode==='Auto Detect'){note('Проверка допустимых символов, форматов и читаемости; глубина до 3 уровней.');results=await detect(d.input);note('Найдено вариантов: '+results.length+'. Повторяющиеся результаты исключены.');for(const r of results.slice(0,12))note('Вариант: '+r.chain.join(' → ')+'; читаемость '+r.score+'/100 (не вероятность).');output=results[0]?.value??''}else if(d.mode==='Pipeline'){let s=d.input;const steps=d.steps.split(/\n/).map(x=>x.trim()).filter(Boolean);if(d.reverse)steps.reverse();for(let i=0;i<steps.length;i++){const a=steps[i];note('Этап '+(i+1)+' из '+steps.length+': '+a+'. '+describe(a,d.reverse));s=await transform(a,s,d.reverse,d.key);note('Этап завершён: '+bytes(s).length+' байт.');results.push({chain:[a],value:s})}output=s}else{note(describe(d.algorithm,d.mode==='Decode',d.xorFormat));output=await transform(d.algorithm,d.input,d.mode==='Decode',d.key,d.xorFormat);note('Преобразование завершено.')}self.postMessage({output,results})}catch(e){self.postMessage({error:e.message})}};
+self.onmessage=async({data:d})=>{try{let output='',results=[],trace=[];const add=d.trace?line=>{if(trace.length<220)trace.push(line)}:null;note('Обработка запущена в отдельном потоке браузера.');if(d.mode==='Auto Detect'){note('Проверка допустимых символов, форматов и читаемости; глубина до 3 уровней.');results=await detect(d.input);note('Найдено вариантов: '+results.length+'. Повторяющиеся результаты исключены.');for(const r of results.slice(0,12))note('Вариант: '+r.chain.join(' → ')+'; читаемость '+r.score+'/100 (не вероятность).');output=results[0]?.value??''}else if(d.mode==='Pipeline'){let s=d.input;const steps=d.steps.split(/\n/).map(x=>x.trim()).filter(Boolean);if(d.reverse)steps.reverse();for(let i=0;i<steps.length;i++){const a=steps[i];note('Этап '+(i+1)+' из '+steps.length+': '+a+'. '+describe(a,d.reverse));const before=s;s=await transform(a,s,d.reverse,d.key,'auto',add);if(add)traceResult(a,before,s,d.reverse,add);note('Этап завершён: '+bytes(s).length+' байт.');results.push({chain:[a],value:s})}output=s}else{note(describe(d.algorithm,d.mode==='Decode',d.xorFormat));output=await transform(d.algorithm,d.input,d.mode==='Decode',d.key,d.xorFormat,add);if(add)traceResult(d.algorithm,d.input,output,d.mode==='Decode',add);note('Преобразование завершено.')}if(add&&d.mode==='Auto Detect')for(const r of results.slice(0,12)){add(r.chain.join(' → '));r.stages.forEach((v,i)=>add('Этап '+(i+1)+': '+JSON.stringify(v.slice(0,300))))}self.postMessage({output,results,trace})}catch(e){self.postMessage({error:e.message})}};
