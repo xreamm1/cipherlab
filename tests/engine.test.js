@@ -7,3 +7,7 @@ test('XOR UTF-16 round trip and auto detection',async()=>{const s='Привет 
 test('XOR alternate byte formats',async()=>{for(const f of ['hex','base64','binary']){const s='Привет 🌍';assert.equal(await transform('XOR',await transform('XOR',s,false,'ключ',f),true,'ключ',f),s)}});
 
 test('XOR trace is calculated from the actual operands',async()=>{const rows=[];assert.equal(await transform('XOR','42c-427',true,'key','utf16',v=>rows.push(v)),'чт');assert.ok(rows[0].includes('0x42c XOR 0x6b'));assert.ok(rows[0].includes('0x447'));assert.ok(rows[1].includes('0x442'));});
+
+test('requested XOR vectors in automatic mode',async()=>{for(const [cipher,key,plain] of [['443-42c-441-449','you','куда'],['42c-427-447-4b-459-444-45e-45-446-453-424-449-429-429','key','что мне писать']]){assert.equal(await transform('XOR',cipher,true,key),plain);assert.equal(await transform('XOR',plain,false,key),cipher)}});
+test('single UTF-16 unit, emoji, empty input and invalid delimiters',async()=>{for(const s of ['я',' ','🌍','Привет 世界 🌍','']){const c=await transform('XOR',s,false,'ключ');assert.equal(await transform('XOR',c,true,'ключ'),s)}await assert.rejects(transform('XOR','42c--427',true,'key','utf16'));});
+test('legacy continuous hex remains available',async()=>{const s='Привет';const c=await transform('XOR',s,false,'key','hex');assert.equal(await transform('XOR',c,true,'key'),s);assert.equal(await transform('XOR','03',true,'k','hex'),'h');});
