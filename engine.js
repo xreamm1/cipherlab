@@ -21,13 +21,30 @@ function xorUnit(x,k,i,trace,utf16,decode){
   }
   return y;
 }
+export function normalizeXorCipher(s){
+  return s.replace(/&(?:nbsp|#(?:0*32|0*160)|#x(?:0*20|0*a0));/gi,' ')
+    .replace(/[\u200b\u200c\u200d\u2060\ufeff\u00ad]/g,'')
+    .replace(/[\u2010-\u2015\u2212\ufe63\uff0d]/g,'-')
+    .trim();
+}
+function utf16Parts(s){
+  if(!s)return [];
+  const parts=s.includes('-')?s.split(/\s*-\s*/):s.split(/\s+/);
+  return parts.map((p,i)=>{
+    if(!/^(?:0x)?[0-9a-f]{1,4}$/i.test(p))throw Error('Invalid UTF-16 group: '+(i+1));
+    return parseInt(p,16);
+  });
+}
 export function resolveXorFormat(s,decode,key='',requested='auto'){
   if(requested!=='auto')return requested;
   const byteKey=key.startsWith('hex:');
   if(!decode)return byteKey?'hex':'utf16';
-  const t=s.trim(), compact=t.replace(/\s/g,'');
+  const t=normalizeXorCipher(s), compact=t.replace(/\s/g,'');
   if(!t)return byteKey?'hex':'utf16';
-  if(/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})+$/i.test(t))return byteKey?'hex':'utf16';
+  if(t.includes('-')&&!byteKey){utf16Parts(t);return 'utf16'}
+  if(t.includes('-')&&byteKey)return 'hex';
+  if(!byteKey&&/^(?:0x)?[0-9a-f]{1,4}(?:\s+(?:0x)?[0-9a-f]{1,4})+$/i.test(t)&&t.split(/\s+/).some(p=>p.replace(/^0x/i,'').length!==2))return 'utf16';
+  if(!byteKey&&/^0x[0-9a-f]{1,4}$/i.test(t))return 'utf16';
   if(/^(?:[01]{8})+$/.test(compact))return 'binary';
   if(/^[0-9a-f]{1,4}$/i.test(t)&&!byteKey)return 'utf16';
   if(/^(?:[0-9a-f]{2})+$/i.test(compact))return 'hex';
@@ -53,13 +70,12 @@ case 'Atbash':return s.replace(/[a-z]/gi,c=>String.fromCharCode((c<='Z'?155:219)
 case 'Caesar Cipher':{if(!/^-?\d+$/.test(key))throw Error('Enter integer shift');return rot(s,Number(key)%26*(decode?-1:1))}
 case 'XOR':{
   if(!key)throw Error('Enter a key (text or hex:...)');
+  if(decode)s=normalizeXorCipher(s);
   const format=resolveXorFormat(s,decode,key,xorFormat);
   if(format==='utf16'){
     if(key.startsWith('hex:'))throw Error('UTF-16 XOR requires a text key');
     if(decode){
-      if(!s.trim())return '';
-      if(!/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})*$/i.test(s.trim()))throw Error('Expected UTF-16 hex units separated by hyphens');
-      return s.trim().split(/\s*-\s*/).map((x,i)=>String.fromCharCode(xorUnit(parseInt(x,16),key.charCodeAt(i%key.length),i,trace,true,true))).join('');
+      return utf16Parts(s).map((x,i)=>String.fromCharCode(xorUnit(x,key.charCodeAt(i%key.length),i,trace,true,true))).join('');
     }
     const out=[];for(let i=0;i<s.length;i++)out.push(xorUnit(s.charCodeAt(i),key.charCodeAt(i%key.length),i,trace,true,false).toString(16));
     return out.join('-');
