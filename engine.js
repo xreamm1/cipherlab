@@ -21,6 +21,19 @@ function xorUnit(x,k,i,trace,utf16,decode){
   }
   return y;
 }
+export function resolveXorFormat(s,decode,key='',requested='auto'){
+  if(requested!=='auto')return requested;
+  const byteKey=key.startsWith('hex:');
+  if(!decode)return byteKey?'hex':'utf16';
+  const t=s.trim(), compact=t.replace(/\s/g,'');
+  if(!t)return byteKey?'hex':'utf16';
+  if(/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})+$/i.test(t))return byteKey?'hex':'utf16';
+  if(/^(?:[01]{8})+$/.test(compact))return 'binary';
+  if(/^[0-9a-f]{1,4}$/i.test(t)&&!byteKey)return 'utf16';
+  if(/^(?:[0-9a-f]{2})+$/i.test(compact))return 'hex';
+  try{ub64(compact);return 'base64'}catch{}
+  throw Error('Unrecognized XOR ciphertext format');
+}
 export async function transform(a,s,decode=false,key='',xorFormat='auto',trace=null){const b=bytes(s);switch(a){
 case 'Base16':case 'Hex':return decode?td.decode(unhex(s)):hex(b);
 case 'Base64':return decode?td.decode(ub64(s)):b64(b);
@@ -40,10 +53,7 @@ case 'Atbash':return s.replace(/[a-z]/gi,c=>String.fromCharCode((c<='Z'?155:219)
 case 'Caesar Cipher':{if(!/^-?\d+$/.test(key))throw Error('Enter integer shift');return rot(s,Number(key)%26*(decode?-1:1))}
 case 'XOR':{
   if(!key)throw Error('Enter a key (text or hex:...)');
-  const dashed=/^[0-9a-f]{1,4}(?:\s*-\s*[0-9a-f]{1,4})+$/i.test(s.trim());
-  // Auto encodes UTF-16 units; undelimited long hex is the legacy UTF-8 format.
-  const single=/^[0-9a-f]{1,4}$/i.test(s.trim());
-  const format=xorFormat==='auto'?(key.startsWith('hex:')?'hex':!decode||dashed||single||!s.trim()?'utf16':'hex'):xorFormat;
+  const format=resolveXorFormat(s,decode,key,xorFormat);
   if(format==='utf16'){
     if(key.startsWith('hex:'))throw Error('UTF-16 XOR requires a text key');
     if(decode){
