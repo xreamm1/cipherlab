@@ -12,7 +12,7 @@ function traceResult(a,s,out,decode,add){
     const b=bytes(decode?out:s),encoded=decode?s.replace(/\s/g,''):out;
     for(let i=0;i<Math.min(b.length,600);i+=3){const group=Array.from(b.subarray(i,i+3),x=>x.toString(2).padStart(8,'0')).join('');const six=group.padEnd(Math.ceil(group.length/6)*6,'0').match(/.{6}/g)||[];const token=encoded.slice(i/3*4,i/3*4+4);const detail=group+' → '+six.join(' ')+' (индексы '+six.map(x=>parseInt(x,2)).join(', ')+')';add((i/3+1)+'. '+(decode?show(token)+' → '+six.join(' ')+' → '+group:detail+' → '+show(token)));}if(b.length>600)add('Показаны первые 200 групп.');return;
   }
-  if(['ROT5','ROT13','ROT18','ROT47','Atbash','Caesar Cipher','Reverse Text'].includes(a)){const left=Array.from(s),right=Array.from(out);for(let i=0;i<Math.min(left.length,200);i++){const j=a==='Reverse Text'?left.length-1-i:i;add((i+1)+'. '+show(left[j])+' → '+show(right[i]));}if(left.length>200)add('Показаны первые 200 символов.');return;}
+  if(['ROT5','ROT5 RU','ROT13','ROT18','ROT47','ROT47 RU','Atbash','Caesar Cipher','Reverse Text'].includes(a)){const left=Array.from(s),right=Array.from(out);for(let i=0;i<Math.min(left.length,200);i++){const j=a==='Reverse Text'?left.length-1-i:i;add((i+1)+'. '+show(left[j])+' → '+show(right[i]));}if(left.length>200)add('Показаны первые 200 символов.');return;}
   add('Исходное значение (до 300 символов): '+show(s.slice(0,300)));add('После применения '+a+' (до 300 символов): '+show(out.slice(0,300)));add('Для этого алгоритма отображается результат этапа, а не внутренние вычисления.');
 }
 const note=log=>self.postMessage({log});
