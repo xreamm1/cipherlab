@@ -244,3 +244,63 @@ export function possibleKeyCipher(s){
   if(/^(?:0x)?[0-9a-f]{1,6}(?:\s*-\s*(?:0x)?[0-9a-f]{1,6})+$/i.test(t))return true;
   try{resolveXorFormat(t,true,'');return t.length>=8}catch{return false}
 }
+
+export function cyclicXorDemo(language='ru',onProgress=()=>{}){
+  // This demonstration generates its own public sample. It never accepts external ciphertext.
+  const sample=language==='en'?{
+    key:'key',
+    plain:'The morning light was warm and clear. We walked along the river and talked about the things we wanted to learn. Every day brings another chance to notice the world around us. A little time spent reading and writing makes a difficult lesson easier to understand. The teacher asked the class to explain the answer in their own words.'
+  }:{
+    key:'ключ',
+    plain:'Сегодня утром мы вышли на прогулку и увидели, как солнце освещает деревья. На улице было тихо, и можно было услышать пение птиц. Потом мы вернулись домой и продолжили читать книгу. Каждый день можно узнать что-то новое, если внимательно смотреть на мир вокруг. В конце урока учитель попросил нас объяснить решение своими словами.'
+  };
+  const codes=Array.from(sample.plain,(c,i)=>c.charCodeAt(0)^sample.key.charCodeAt(i%sample.key.length));
+  const ciphertext=codes.map(n=>n.toString(16)).join('-');
+  const keys=Array.from('абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ');
+  for(let n=32;n<=126;n++)keys.push(String.fromCharCode(n));
+  const lengths=[2,3,4,5,6].filter(l=>codes.length>=l*2);
+  const total=keys.length+lengths.reduce((n,l)=>n+l*keys.length+2**l,0),started=performance.now();
+  const candidates=[],seen=new Set(),columns=[];let checked=0,phase='Односимвольные ключи';
+  const report=()=>onProgress({...progressSnapshot(checked,total,started),unit:'проверок/с',phase});
+  const tick=()=>{checked++;if(checked%64===0)report();};
+  const evaluate=(key,min,method)=>{
+    const value=codes.map((n,i)=>String.fromCharCode(n^key.charCodeAt(i%key.length))).join('');
+    const score=textReadability(value);
+    if(score>=min&&!seen.has(value)){seen.add(value);candidates.push({algorithm:'XOR',format:'utf16',key,value,score,method});}
+    tick();
+  };
+  report();
+  for(const key of keys)evaluate(key,35,'Один символ');
+  for(const l of lengths){
+    phase='Столбцы: L = '+l;report();
+    const best=[];
+    for(let pos=0;pos<l;pos++){
+      const column=[];
+      for(let i=pos;i<codes.length;i+=l)column.push(codes[i]);
+      const ranking=[];
+      for(const key of keys){
+        let weight=0;
+        for(const n of column){
+          const c=String.fromCharCode(n^key.charCodeAt(0));
+          if(c===' ')weight+=2;
+          else if(/[оеаинтсрвлкмдпуяыьгзбчйхжшюцщэфъё]/i.test(c)&&language!=='en')weight+=1;
+          else if(/[etaoinshrdlucmfwypvbgkjqxz]/i.test(c)&&language==='en')weight+=1;
+          else if(/[.,!?;:–—-]/.test(c))weight+=0.1;
+          else weight-=3;
+        }
+        ranking.push({key,weight:weight/column.length});tick();
+      }
+      ranking.sort((a,b)=>b.weight-a.weight);
+      best.push(ranking.slice(0,2).map(r=>r.key));
+      columns.push({length:l,position:pos+1,best:ranking.slice(0,2).map(r=>({key:r.key,score:Math.round(r.weight*100)/100}))});
+    }
+    phase='Полные варианты: L = '+l;report();
+    for(let i=0;i<2**l;i++){
+      let key='';for(let pos=0;pos<l;pos++)key+=best[pos][(i>>pos)&1];
+      evaluate(key,65,'Столбцы L='+l);
+    }
+  }
+  phase='Завершено';report();
+  candidates.sort((a,b)=>b.score-a.score);
+  return {ciphertext,reference:sample,results:candidates.slice(0,10),matched:candidates.some(r=>r.value===sample.plain),columns,checked,total};
+}
