@@ -371,8 +371,8 @@ export function repeatingXorCandidates(input,onProgress=()=>{}){
 
 export async function autoDetect(input,onProgress=()=>{},options={}){
   if(input.length>200000)throw Error('Detection input too large');
-  const {key='',maxDepth=5}=options;
-  if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>6)throw Error('Invalid detection depth');
+  const {key='',maxDepth=24}=options;
+  if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>24)throw Error('Invalid detection depth');
   const textScore=value=>candidateTextScore(value);
   const seen=new Set([input]),results=[],queue=[{value:input,chain:[],stages:[],keys:[],guesses:0,suppliedKey:false,rank:0}];let checked=0;
   while(queue.length&&checked<64){
@@ -384,7 +384,8 @@ export async function autoDetect(input,onProgress=()=>{},options={}){
       seen.add(c.value);
       const guesses=source.guesses+(c.guessed?1:0),suppliedKey=source.suppliedKey||!!c.suppliedKey;
       const score=textScore(c.value),methodBonus=Math.min(6,Math.log2(1+(learnedMethods[c.chain[0]]||0))*2),rank=score+methodBonus+(suppliedKey?25:0)-Math.max(0,guesses-1)*12-(source.suppliedKey&&c.guessed?20:0);
-      const item={...c,chain:[...source.chain,...c.chain],stages:[...source.stages,c.value],keys:[...source.keys,...(c.key!==undefined?[{algorithm:c.algorithm,key:c.key}]:[])],heuristic:source.heuristic||c.heuristic,suppliedKey,guesses,score,rank};
+      const needsKey=!key&&!source.heuristic&&!c.heuristic&&/^(?:0x)?[0-9a-f]{1,6}(?:\s*-\s*(?:0x)?[0-9a-f]{1,6})+$/i.test(c.value);
+      const item={...c,needsKey,chain:[...source.chain,...c.chain],stages:[...source.stages,c.value],keys:[...source.keys,...(c.key!==undefined?[{algorithm:c.algorithm,key:c.key}]:[])],heuristic:source.heuristic||c.heuristic,suppliedKey,guesses,score,rank};
       results.push(item);queue.push(item);
     };
     for(const c of await detect(source.value,1))add(c);
@@ -402,5 +403,8 @@ export async function autoDetect(input,onProgress=()=>{},options={}){
   }
   onProgress({checked,total:checked,percent:100,phase:'Завершено',unit:'этапов'});
   results.sort((a,b)=>b.rank-a.rank||a.chain.length-b.chain.length);
-  return results.filter(r=>r.score>=55).slice(0,48);
+  const visible=results.filter(r=>r.score>=55||r.needsKey),selected=visible.slice(0,48);
+  const pending=visible.filter(r=>r.needsKey).sort((a,b)=>b.chain.length-a.chain.length)[0];
+  if(pending&&!selected.includes(pending)){if(selected.length===48)selected.pop();selected.push(pending);}
+  return selected;
 }

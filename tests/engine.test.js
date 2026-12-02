@@ -166,3 +166,11 @@ test('local learning has bounded storage and ignores unsafe words',()=>{
   assert.ok(Object.keys(learned.words).length<=1000);assert.ok(Object.keys(learned.methods).length<=50);
   assert.equal(rememberCandidate({},'x'.repeat(100)).words['x'.repeat(100)],undefined);
 });
+
+test('reported twelve-layer chain reaches the supplied XOR key',async()=>{
+  const {readFileSync}=await import('node:fs');const input=readFileSync(new URL('./fixtures/deep-chain.txt',import.meta.url),'utf8').trim();
+  const result=await autoDetect(input,()=>{},{key:'йщугзцарйц'});
+  assert.equal(result[0].value,'я фембой');assert.equal(result[0].chain.length,13);assert.deepEqual(result[0].chain.slice(0,12),Array.from({length:12},(_,i)=>i%2?'Hex':'Base64'));
+  const withoutKey=await autoDetect(input);const intermediate=withoutKey.find(r=>r.needsKey);assert.equal(intermediate.value,'76-469-7-6-b-77-e-79');assert.equal(intermediate.chain.length,12);
+  const limited=await autoDetect(input,()=>{},{key:'йщугзцарйц',maxDepth:6});assert.ok(!limited.some(r=>r.value==='я фембой'));
+});

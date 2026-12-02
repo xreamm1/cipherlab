@@ -45,3 +45,9 @@ test('statistical candidates use an honest status and allow manual choice',async
   const input=await transform('XOR',plain,false,'йщугзцарйц');
   const r=await run({mode:'Auto Detect',input});assert.equal(r.results[0].value,plain);assert.equal(r.results[0].key,'йщугзцарйц');assert.equal(r.keySuggested,false);assert.match(r.summary,/статистические кандидаты/);
 });
+
+for(const classic of [false,true])test('deep chain worker reports plaintext or pending XOR key '+classic,async()=>{
+  const input=readFileSync(new URL('./fixtures/deep-chain.txt',import.meta.url),'utf8').trim();
+  const decoded=await run({mode:'Auto Detect',input,key:'йщугзцарйц'},classic);assert.equal(decoded.output,'я фембой');
+  const pending=await run({mode:'Auto Detect',input},classic);assert.equal(pending.output,'76-469-7-6-b-77-e-79');assert.equal(pending.keySuggested,true);assert.match(pending.summary,/Снято слоёв: 12/);
+});

@@ -29,7 +29,7 @@ updateDemoPlan();function openKeyDialog(){if(!input.value.trim()){setStatus('С�
 $('manualkey').onclick=openKeyDialog;
 $('keydialog').addEventListener('close',()=>{dismissedInput=input.value;$('dialogkey').value='';$('toydemo').hidden=true;});
 $('dialogcancel').onclick=()=>$('keydialog').close();
-$('dialogform').onsubmit=e=>{e.preventDefault();const k=$('dialogkey').value;if(!k){$('dialogerror').textContent='Введите ключ.';return}const selected=$('dialogalgorithm').value;$('keydialog').close();setMode('Decode');algorithm.value=selected;$('xorformat').value='auto';$('key').value=k;keyVisibility();run();};
+$('dialogform').onsubmit=e=>{e.preventDefault();const k=$('dialogkey').value;if(!k){$('dialogerror').textContent='Введите ключ.';return}const selected=$('dialogalgorithm').value;$('keydialog').close();if(mode==='Auto Detect'){$('key').value=k;run();return;}setMode('Decode');algorithm.value=selected;$('xorformat').value='auto';$('key').value=k;keyVisibility();run();};
 $('dialognokey').onclick=()=>{const selected=$('dialogalgorithm').value;$('keydialog').close();setMode('Cipher Demo');algorithm.value=selected;keyVisibility();run();};
 $('hmacmessage').addEventListener('input',schedule);
 setMode('Encode');
