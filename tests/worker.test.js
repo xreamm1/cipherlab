@@ -51,3 +51,9 @@ for(const classic of [false,true])test('deep chain worker reports plaintext or p
   const decoded=await run({mode:'Auto Detect',input,key:'йщугзцарйц'},classic);assert.equal(decoded.output,'я фембой');
   const pending=await run({mode:'Auto Detect',input},classic);assert.equal(pending.output,'76-469-7-6-b-77-e-79');assert.equal(pending.keySuggested,true);assert.match(pending.summary,/Снято слоёв: 12/);
 });
+
+for(const classic of [false,true])test('worker preserves open source and reports its language '+classic,async()=>{
+  const input='use std::pin::Pin;\nfn main() { let mut x = 42; println!("{}", x); }';
+  const raw=await run({mode:'Auto Detect',input},classic);assert.equal(raw.output,input);assert.match(raw.summary,/Язык: Rust/);
+  const encoded=await transform('Base64',await transform('Hex',input));const decoded=await run({mode:'Auto Detect',input:encoded},classic);assert.equal(decoded.output,input);assert.match(decoded.summary,/Rust/);
+});

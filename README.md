@@ -44,3 +44,7 @@ The optional FrequencyWords dataset contains 2,500,000 entries in 50 language/va
 When local learning is enabled, selecting a result updates bounded word and method counters in browser localStorage (at most 1,000 words and 50 methods). These preferences affect later ranking. Full messages, ciphertext and keys are not stored as training records; individual words from selected text are stored. No data is sent to a remote training service. The UI offers an off switch and a reset button. Incorrect choices can teach incorrect preferences. This is a local ranking adjustment, not neural-network training or guaranteed key recovery.
 
 Deep structural chains can be decoded across up to 24 layers while retaining the 64-state work limit. If decoding ends at grouped XOR ciphertext without a key, the intermediate ciphertext and the removed layers are shown explicitly instead of claiming plaintext recovery.
+
+## Programming-language identification
+
+Auto Detect preserves source code when several syntax markers identify a language. Rust, Python, JavaScript, TypeScript, Go, C, C++, C#, Java, PHP, SQL, HTML, CSS, Bash and JSON are recognized heuristically. The result label updates after processing, decoding a chain or selecting another candidate. Ambiguous fragments remain unidentified; this is not a compiler or a guarantee of syntactic validity.

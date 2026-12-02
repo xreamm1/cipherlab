@@ -369,10 +369,36 @@ export function repeatingXorCandidates(input,onProgress=()=>{}){
   report();return top.sort((a,b)=>(b.score-b.key.length*.2)-(a.score-a.key.length*.2)).slice(0,10);
 }
 
+// Require several syntax signals; ordinary prose and a single keyword are inconclusive.
+export function identifyCodeLanguage(input){
+  const s=input.slice(0,20000),rules=[
+    ['Rust',[/\buse\s+(?:std|core|alloc)::/,/\bfn\s+\w+\s*[<(]/,/\blet\s+mut\s+\w+/,/\b(?:impl|struct|enum)\s+\w+/,/\b(?:Box::pin|PhantomPinned|PhantomData|Option<|Result<)/,/\b(?:println|print|vec|format)!\s*[\[(]/]],
+    ['TypeScript',[/\binterface\s+\w+\s*[{<]/,/\btype\s+\w+(?:<[^>]+>)?\s*=/,/\b(?:const|let)\s+\w+\s*:\s*[A-Za-z]/,/\b(?:export|import)\s/,/\bfunction\s+\w+\s*\(/]],
+    ['Python',[/^\s*(?:async\s+)?def\s+\w+\s*\([^\n]*\)\s*(?:->[^:]+)?:/m,/^\s*(?:from\s+\w+\s+import|import\s+\w+)/m,/^\s*class\s+\w+[^\n]*:/m,/^\s{2,}\S/m,/\b(?:print|range|len)\s*\(/]],
+    ['Go',[/^\s*package\s+\w+/m,/\bfunc\s+(?:\([^)]*\)\s*)?\w+\s*\(/,/\w+\s*:=/,/\bfmt\.(?:Println|Printf|Sprintf)\s*\(/]],
+    ['C#',[/\busing\s+System(?:\.|;)/,/\bnamespace\s+[\w.]+/,/\bConsole\.Write(?:Line)?\s*\(/,/\b(?:public|private|internal)\s+(?:static\s+)?class\s+\w+/]],
+    ['Java',[/\bimport\s+java\./,/\bSystem\.out\.print(?:ln)?\s*\(/,/\bpublic\s+class\s+\w+/,/\bpublic\s+static\s+void\s+main\s*\(/]],
+    ['C++',[/^\s*#include\s*[<"]/m,/\bstd::/,/\b(?:cout|cin)\s*(?:<<|>>)/,/\btemplate\s*</]],
+    ['C',[/^\s*#include\s*[<"][^>"\n]+\.h[>"]/m,/\bint\s+main\s*\(/,/\b(?:printf|scanf|malloc|free)\s*\(/]],
+    ['PHP',[/<\?php\b/,/\$[A-Za-z_]\w*\s*=/,/\b(?:echo|require_once|include_once)\b/,/\bfunction\s+\w+\s*\(/]],
+    ['JavaScript',[/\b(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=/,/\bfunction\s*\w*\s*\(/,/=>/,/\b(?:console\.log|document\.querySelector|JSON\.stringify)\s*\(/,/\b(?:export|import)\s/]],
+    ['SQL',[/\bSELECT\s+(?:DISTINCT\s+)?[\w*"`]/i,/\bFROM\s+[\w"`]/i,/\b(?:WHERE|GROUP\s+BY|ORDER\s+BY|JOIN)\s/i,/\bCREATE\s+TABLE\s+\w+/i]],
+    ['HTML',[/<!doctype\s+html\b/i,/<html(?:\s[^>]*)?>/i,/<(?:head|body|div|p|script)\b[^>]*>/i,/<\/(?:html|body|div|p)>/i]],
+    ['CSS',[/[.#][\w-]+(?:[^{}]*)\{/,/\b(?:color|display|margin|padding|font-size|background)\s*:[^;{}]+[;}]/,/\{[^{}]*;[^{}]*\}/]],
+    ['Bash',[/^#!.*\b(?:bash|sh)\b/m,/\b(?:then|fi|esac|done)\b/,/\$\{?[A-Za-z_]\w*/,/^\s*(?:echo|export|source)\s/m]]
+  ];
+  const ranked=rules.map(([language,patterns])=>({language,matches:patterns.filter(pattern=>pattern.test(s)).length})).filter(r=>r.matches>=2).sort((a,b)=>b.matches-a.matches);
+  if(ranked[0]?.language==='SQL'&&!/[;\n]|\b(?:WHERE|JOIN|GROUP\s+BY|ORDER\s+BY|CREATE\s+TABLE)\b/i.test(s))return null;
+  if(ranked.length&&(ranked.length===1||ranked[0].matches>ranked[1].matches))return ranked[0].language;
+  if(/^\s*[\[{]/.test(s))try{const value=JSON.parse(input);if(value&&typeof value==='object')return 'JSON';}catch{}
+  return null;
+}
+
 export async function autoDetect(input,onProgress=()=>{},options={}){
   if(input.length>200000)throw Error('Detection input too large');
   const {key='',maxDepth=24}=options;
   if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>24)throw Error('Invalid detection depth');
+  const originalLanguage=identifyCodeLanguage(input);if(originalLanguage){onProgress({checked:1,total:1,percent:100});return [{value:input,chain:[],stages:[],keys:[],score:100,rank:200,language:originalLanguage,alreadyPlain:true}];}
   const textScore=value=>candidateTextScore(value);
   const seen=new Set([input]),results=[],queue=[{value:input,chain:[],stages:[],keys:[],guesses:0,suppliedKey:false,rank:0}];let checked=0;
   while(queue.length&&checked<64){
@@ -383,10 +409,10 @@ export async function autoDetect(input,onProgress=()=>{},options={}){
       if(!c.value||c.value.length>200000||seen.has(c.value))return;
       seen.add(c.value);
       const guesses=source.guesses+(c.guessed?1:0),suppliedKey=source.suppliedKey||!!c.suppliedKey;
-      const score=textScore(c.value),methodBonus=Math.min(6,Math.log2(1+(learnedMethods[c.chain[0]]||0))*2),rank=score+methodBonus+(suppliedKey?25:0)-Math.max(0,guesses-1)*12-(source.suppliedKey&&c.guessed?20:0);
+      const language=identifyCodeLanguage(c.value);const score=language?100:textScore(c.value),methodBonus=Math.min(6,Math.log2(1+(learnedMethods[c.chain[0]]||0))*2),rank=score+(language?100:0)+methodBonus+(suppliedKey?25:0)-Math.max(0,guesses-1)*12-(source.suppliedKey&&c.guessed?20:0);
       const needsKey=!key&&!source.heuristic&&!c.heuristic&&/^(?:0x)?[0-9a-f]{1,6}(?:\s*-\s*(?:0x)?[0-9a-f]{1,6})+$/i.test(c.value);
-      const item={...c,needsKey,chain:[...source.chain,...c.chain],stages:[...source.stages,c.value],keys:[...source.keys,...(c.key!==undefined?[{algorithm:c.algorithm,key:c.key}]:[])],heuristic:source.heuristic||c.heuristic,suppliedKey,guesses,score,rank};
-      results.push(item);queue.push(item);
+      const item={...c,needsKey,language,chain:[...source.chain,...c.chain],stages:[...source.stages,c.value],keys:[...source.keys,...(c.key!==undefined?[{algorithm:c.algorithm,key:c.key}]:[])],heuristic:source.heuristic||c.heuristic,suppliedKey,guesses,score,rank};
+      results.push(item);if(!language)queue.push(item);
     };
     for(const c of await detect(source.value,1))add(c);
     if(source.value.trim()&&source.value.length<=4096){
