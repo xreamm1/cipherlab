@@ -1,0 +1,307 @@
+{
+  "revision": "525f9b560de45753a5ea01069454e72e9aa541c6",
+  "source": "https://github.com/hermitdave/FrequencyWords",
+  "license": "CC-BY-SA-4.0",
+  "languages": [
+    {
+      "language": "ar",
+      "entries": 50000,
+      "bytes": 805779,
+      "gitBlob": "3dabab93d6bca73d1eec9a6ff91c4d85ee37aab3"
+    },
+    {
+      "language": "bg",
+      "entries": 50000,
+      "bytes": 1004107,
+      "gitBlob": "672b6b6a68e886682b70d0a04a4384dc401e2dc5"
+    },
+    {
+      "language": "bn",
+      "entries": 50000,
+      "bytes": 1119693,
+      "gitBlob": "262022f73e9356e78e8aef0010818389fea21f64"
+    },
+    {
+      "language": "bs",
+      "entries": 50000,
+      "bytes": 608031,
+      "gitBlob": "a3d3b4bb255b716c198688bed55062963044b741"
+    },
+    {
+      "language": "ca",
+      "entries": 50000,
+      "bytes": 564792,
+      "gitBlob": "66b25e30d7352aa864dfff77315ce788994b7fef"
+    },
+    {
+      "language": "cs",
+      "entries": 50000,
+      "bytes": 656472,
+      "gitBlob": "ef626682b7e1144e0f6e87f7af899daf5327d256"
+    },
+    {
+      "language": "da",
+      "entries": 50000,
+      "bytes": 616396,
+      "gitBlob": "39b5ed4551db1af22a7b7f9d8ba16439d85ab69b"
+    },
+    {
+      "language": "de",
+      "entries": 50000,
+      "bytes": 662497,
+      "gitBlob": "f4addcc9aafb4ddf710cc20694f2cfd90283a775"
+    },
+    {
+      "language": "el",
+      "entries": 50000,
+      "bytes": 1018575,
+      "gitBlob": "d715cf3a3482b240dca8b167569b9994f6601952"
+    },
+    {
+      "language": "en",
+      "entries": 50000,
+      "bytes": 622749,
+      "gitBlob": "bbf5fa991058ff642732784b31af023f66462e1d"
+    },
+    {
+      "language": "es",
+      "entries": 50000,
+      "bytes": 658626,
+      "gitBlob": "bc78eb9f7dab5c1c83a43b80914447747b91b97a"
+    },
+    {
+      "language": "et",
+      "entries": 50000,
+      "bytes": 622378,
+      "gitBlob": "f390fa44a1263342f9197e56c3b7d28f84a2b8b8"
+    },
+    {
+      "language": "eu",
+      "entries": 50000,
+      "bytes": 587073,
+      "gitBlob": "414e09ab79d6bc3f344e8be21f15963c49a56bf0"
+    },
+    {
+      "language": "fa",
+      "entries": 50000,
+      "bytes": 764003,
+      "gitBlob": "22455fa993ab2a54304d33d9c76102b55d2d1619"
+    },
+    {
+      "language": "fi",
+      "entries": 50000,
+      "bytes": 691168,
+      "gitBlob": "cfae68807bd2c44edf92f6c6d0d14b168d267e77"
+    },
+    {
+      "language": "fr",
+      "entries": 50000,
+      "bytes": 653452,
+      "gitBlob": "884ac1763d0791b2d79ec9f07edc68751e012319"
+    },
+    {
+      "language": "gl",
+      "entries": 50000,
+      "bytes": 569649,
+      "gitBlob": "fbe2f40a2d1355f40d425b569358f8d7a35622d3"
+    },
+    {
+      "language": "he",
+      "entries": 50000,
+      "bytes": 792853,
+      "gitBlob": "09d76fbc0e6eec758c7fc091d99bb614e249cb5f"
+    },
+    {
+      "language": "hr",
+      "entries": 50000,
+      "bytes": 630560,
+      "gitBlob": "37104ef5d7a2472382034748b4309b59f7f7f04e"
+    },
+    {
+      "language": "hu",
+      "entries": 50000,
+      "bytes": 698652,
+      "gitBlob": "bce49c8132e86172b8da313b02f892adfcb77adb"
+    },
+    {
+      "language": "id",
+      "entries": 50000,
+      "bytes": 588873,
+      "gitBlob": "eb844ccaee6ff0a39d57d2776fc9a2782afed488"
+    },
+    {
+      "language": "is",
+      "entries": 50000,
+      "bytes": 589971,
+      "gitBlob": "81676c3030c617c9edf71aeb06501964c78503e5"
+    },
+    {
+      "language": "it",
+      "entries": 50000,
+      "bytes": 653205,
+      "gitBlob": "e73d1900784da088d74697350c9cb21210f4dcdd"
+    },
+    {
+      "language": "ka",
+      "entries": 50000,
+      "bytes": 1236878,
+      "gitBlob": "3e3f78c43ca892b50f3cc2cb70ba87f86ddebdc8"
+    },
+    {
+      "language": "ko",
+      "entries": 50000,
+      "bytes": 695053,
+      "gitBlob": "dd268851f03f056779d15ea9cda807f9aa07352f"
+    },
+    {
+      "language": "lt",
+      "entries": 50000,
+      "bytes": 610944,
+      "gitBlob": "3e0bb4bb5f5d46aa5f7081dde392d36d35dc3cc2"
+    },
+    {
+      "language": "lv",
+      "entries": 50000,
+      "bytes": 584732,
+      "gitBlob": "b5b6fc1aa4340a43f3bb896ab33e55ab69bdc4d0"
+    },
+    {
+      "language": "mk",
+      "entries": 50000,
+      "bytes": 940584,
+      "gitBlob": "b4eda318af8854cc49d77fb25c8b08a512f7fc11"
+    },
+    {
+      "language": "ml",
+      "entries": 50000,
+      "bytes": 1545908,
+      "gitBlob": "2e0898e60295667375694e88a40a2197d307486f"
+    },
+    {
+      "language": "ms",
+      "entries": 50000,
+      "bytes": 545346,
+      "gitBlob": "12b3f13684fdae7ef959bf7c2f74eac618cca285"
+    },
+    {
+      "language": "nl",
+      "entries": 50000,
+      "bytes": 650762,
+      "gitBlob": "103aa919e627e3e186aee3ade81d6ca6ebdfc652"
+    },
+    {
+      "language": "no",
+      "entries": 50000,
+      "bytes": 601916,
+      "gitBlob": "e1b73feb5402cd8a0f3a8b5bce1248716b3e13ff"
+    },
+    {
+      "language": "pl",
+      "entries": 50000,
+      "bytes": 676499,
+      "gitBlob": "b391cbc1f8d0de17b7e0f32878b573ffb9afbcf1"
+    },
+    {
+      "language": "pt",
+      "entries": 50000,
+      "bytes": 652361,
+      "gitBlob": "9f71ace9efc9b003c4fc8948c7dc24c42e7b7000"
+    },
+    {
+      "language": "pt_br",
+      "entries": 50000,
+      "bytes": 650066,
+      "gitBlob": "2aa0e7b7d924143a2694a194bf9b9bbe8afe3da2"
+    },
+    {
+      "language": "ro",
+      "entries": 50000,
+      "bytes": 654282,
+      "gitBlob": "2520a7124febca1abb18e2190dd4729a267032eb"
+    },
+    {
+      "language": "ru",
+      "entries": 50000,
+      "bytes": 998861,
+      "gitBlob": "fa4412020b6409b90a45c1278d07e98812b544e2"
+    },
+    {
+      "language": "sk",
+      "entries": 50000,
+      "bytes": 619553,
+      "gitBlob": "b70d02a62cc32610794c6c60cf5caaf97bc2c130"
+    },
+    {
+      "language": "sl",
+      "entries": 50000,
+      "bytes": 619289,
+      "gitBlob": "5586c4529098c7f675a942bb3bfd7537e7e238b1"
+    },
+    {
+      "language": "sq",
+      "entries": 50000,
+      "bytes": 564739,
+      "gitBlob": "5332885c953f9730629ece72991cdad49572804c"
+    },
+    {
+      "language": "sr",
+      "entries": 50000,
+      "bytes": 641509,
+      "gitBlob": "5cff4c48824143fa82606d3768308f612ce659fd"
+    },
+    {
+      "language": "sv",
+      "entries": 50000,
+      "bytes": 623913,
+      "gitBlob": "db32f8fa6703c983885c457ec58a42a1b73493c8"
+    },
+    {
+      "language": "th",
+      "entries": 50000,
+      "bytes": 1504712,
+      "gitBlob": "3717c55f8993459961b9e873bcfa7bfdf35e4b7d"
+    },
+    {
+      "language": "tr",
+      "entries": 50000,
+      "bytes": 711935,
+      "gitBlob": "b246f05e961667af0cdad9fa78caf605d1ea5f20"
+    },
+    {
+      "language": "uk",
+      "entries": 50000,
+      "bytes": 887259,
+      "gitBlob": "b5c607e7fe06c4ea1f3456a1a41f35f005b0a236"
+    },
+    {
+      "language": "vi",
+      "entries": 50000,
+      "bytes": 487058,
+      "gitBlob": "4d40d928ece7d813bb4328968ed8c32ccc4f08d9"
+    },
+    {
+      "language": "ze_en",
+      "entries": 50000,
+      "bytes": 548559,
+      "gitBlob": "9b91868433f37e66f922b1655341318f7d73a33d"
+    },
+    {
+      "language": "ze_zh",
+      "entries": 50000,
+      "bytes": 536272,
+      "gitBlob": "10022bed89d63ba5dbdf8733b67b0b6235004d99"
+    },
+    {
+      "language": "zh_cn",
+      "entries": 50000,
+      "bytes": 565895,
+      "gitBlob": "8ca5b62558f5e507e45ef7e56b5a95bbaae0bb39"
+    },
+    {
+      "language": "zh_tw",
+      "entries": 50000,
+      "bytes": 532805,
+      "gitBlob": "b4ed8398f8868b3de41f866185364971ed1ce313"
+    }
+  ]
+}
